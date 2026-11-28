@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>29</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Soapcast.App</RootNamespace>
+    <ApplicationId>app.soapcast</ApplicationId>
+    <ApplicationTitle>Soapcast</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
+    <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
+    <!-- Installed with plain `adb install` (no IDE fast deployment), so the assemblies must be inside the APK. -->
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Soapcast.Core\Soapcast.Core.csproj" />
+    <!-- libVLC (C, LGPL-2.1+): probing, stream-out remux/transcode for the TV, and the local player. -->
+    <PackageReference Include="LibVLCSharp" Version="3.10.2" />
+    <PackageReference Include="VideoLAN.LibVLC.Android" Version="3.6.5" />
+  </ItemGroup>
+
+  <!-- Only the arm64 libVLC goes in the APK. -->
+  <Target Name="DropOtherVlcAbis" AfterTargets="ResolveAssemblyReferences" BeforeTargets="_ResolveAndroidTooling">
+    <ItemGroup>
+      <AndroidNativeLibrary Remove="@(AndroidNativeLibrary)" Condition="'%(AndroidNativeLibrary.Abi)' != '' And '%(AndroidNativeLibrary.Abi)' != 'arm64-v8a'" />
+    </ItemGroup>
+  </Target>
+
+  <PropertyGroup Condition=" '$(Configuration)' == 'Release' ">
+    <AndroidLinkTool>r8</AndroidLinkTool>
+    <PublishTrimmed>true</PublishTrimmed>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <DebuggerSupport>false</DebuggerSupport>
+    <EventSourceSupport>false</EventSourceSupport>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProguardConfiguration Include="proguard.cfg" />
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)' == 'Release' ">
+    <!-- reflection-heavy libraries: kept whole by the trimmer -->
+    <TrimmerRootAssembly Include="Sharpcaster" />
+    <TrimmerRootAssembly Include="Zeroconf" />
+    <TrimmerRootAssembly Include="Google.Protobuf" />
+    <TrimmerRootAssembly Include="LibVLCSharp" />
+    <TrimmerRootAssembly Include="Soapcast.Core" />
+  </ItemGroup>
+
+</Project>

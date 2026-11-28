@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A tilted soap bar with cast arcs and three bubbles, drawn on a 150-unit grid and scaled into the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <group android:scaleX="0.62" android:scaleY="0.62" android:translateX="6.3" android:translateY="8.1">
+    <group android:rotation="-8" android:pivotX="75" android:pivotY="90">
+      <path android:fillColor="#FFF3DD"
+          android:pathData="M50,62 h50 a22,22 0 0 1 22,22 v14 a22,22 0 0 1 -22,22 h-50 a22,22 0 0 1 -22,-22 v-14 a22,22 0 0 1 22,-22 z" />
+      <path android:fillColor="#F2A541" android:pathData="M50,104 a4,4 0 1 0 8,0 a4,4 0 1 0 -8,0 z" />
+      <path android:fillColor="#00000000" android:strokeColor="#F2A541" android:strokeWidth="5"
+          android:strokeLineCap="round" android:pathData="M50,90 A15,15 0 0 1 65,105" />
+      <path android:fillColor="#00000000" android:strokeColor="#F2A541" android:strokeWidth="5"
+          android:strokeLineCap="round" android:pathData="M50,78 A27,27 0 0 1 77,105" />
+    </group>
+    <path android:fillColor="#FFF3DD" android:pathData="M86,40 a12,12 0 1 0 24,0 a12,12 0 1 0 -24,0 z" />
+    <path android:fillColor="#FFF3DD" android:pathData="M115,27 a6,6 0 1 0 12,0 a6,6 0 1 0 -12,0 z" />
+    <path android:fillColor="#FFF3DD" android:pathData="M71,34 a5,5 0 1 0 10,0 a5,5 0 1 0 -10,0 z" />
+  </group>
+</vector>

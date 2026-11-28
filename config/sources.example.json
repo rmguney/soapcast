@@ -1,0 +1,6 @@
+{
+  "catalogSearch": "https://catalog.example.org/catalog/{type}/search={query}.json",
+  "subtitles": [
+    { "name": "Example subtitles", "url": "https://subtitles.example.org" }
+  ]
+}

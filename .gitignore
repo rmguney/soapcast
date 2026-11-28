@@ -1,0 +1,46 @@
+# Public repo: only generic code. Nothing about a specific phone, PC, network or person
+# (serials, MACs, SSIDs, IPs, hostnames, paths, accounts, keys, tokens) goes in.
+
+# secrets and accounts
+secrets.env
+sources.json
+*.env
+.claude/
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+
+# logs and captures
+*.log
+logcat*
+bugreport*
+screenshots/
+
+# tests and experiments stay local
+lab/
+test/
+tests/
+*.Tests/
+*.Test/
+*Tests.csproj
+scratch/
+bench/
+
+# build output
+out/
+*.apk
+*.aab
+src/*/bin/
+src/*/obj/
+
+# editors / OS
+.vscode/
+.idea/
+.vs/
+*.user
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Platform-free logic: stream facts, title matching, subtitles, relay, local file server, firewall rules and the TV protocols.
+       Builds and tests on any .NET host; the Android app references it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Soapcast</RootNamespace>
+    <IsTrimmable>true</IsTrimmable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Soapcast.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Google Cast (CastV2) sender in managed code: no Play Services needed. MIT. -->
+    <PackageReference Include="SharpCaster" Version="3.0.0" />
+  </ItemGroup>
+
+</Project>
