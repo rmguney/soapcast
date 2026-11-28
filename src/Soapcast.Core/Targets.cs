@@ -141,7 +141,7 @@ public sealed class KodiTarget : ITarget
     public string Name => Host.Name;
     public string Address => Host.Address;
 
-    async Task<JsonNode?> Call(string method, Dictionary<string, object>? args = null, CancellationToken ct = default)
+    internal async Task<JsonNode?> Call(string method, Dictionary<string, object>? args = null, CancellationToken ct = default)
     {
         var payload = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = ++id, ["method"] = method };
         if (args is not null) payload["params"] = JsonSerializer.SerializeToNode(args, SoapcastJson.Default.DictionaryStringObject);
@@ -156,7 +156,7 @@ public sealed class KodiTarget : ITarget
         return node?["result"];
     }
 
-    async Task<int?> PlayerId()
+    internal async Task<int?> PlayerId()
     {
         var r = await Call("Player.GetActivePlayers");
         return r is JsonArray a && a.Count > 0 ? a[0]?["playerid"]?.GetValue<int>() : null;

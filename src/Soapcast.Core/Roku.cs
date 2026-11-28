@@ -33,6 +33,7 @@ public static class RokuDiscovery
 /// Limits: no subtitles, and no seek other than restarting a live remux.</summary>
 public sealed class RokuTarget(RokuDevice device, HttpClient http) : ITarget
 {
+    public RokuDevice Device => device;
     public string Name => device.Name;
     public string Address => device.Address;
     Uri Ecp(string path) => new($"http://{device.Address}:{device.Port}/{path}");

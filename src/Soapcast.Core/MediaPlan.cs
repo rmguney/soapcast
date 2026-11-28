@@ -28,7 +28,7 @@ public sealed record MediaPlan(PlanKind Kind, bool TranscodeAudio, string Mux, s
         var plan = target switch
         {
             TargetKind.Kodi => new(PlanKind.Direct, false, "ts", "Kodi plays the original file"),
-            TargetKind.Dlna => ForDlna(fileName, tracks, audioPassthrough),
+            TargetKind.Dlna => ForDlna(fileName, tracks),
             TargetKind.Roku => ForRoku(fileName, tracks, audioPassthrough),
             _ => ForCast(fileName, tracks, audioPassthrough),
         };
@@ -62,7 +62,7 @@ public sealed record MediaPlan(PlanKind Kind, bool TranscodeAudio, string Mux, s
     /// <summary>DLNA renderers usually play MKV/MP4/TS with H.264/HEVC and AAC/AC-3 as they are; DTS and TrueHD are the
     /// usual failures (many recent TVs dropped DTS). Anything that fails gets the fallback chain, rewrapped as MPEG-TS,
     /// the container every DLNA TV knows.</summary>
-    public static MediaPlan ForDlna(string? fileName, IReadOnlyList<SourceTrack> tracks, bool audioPassthrough)
+    public static MediaPlan ForDlna(string? fileName, IReadOnlyList<SourceTrack> tracks)
     {
         var ext = Ext(fileName);
         var video = tracks.FirstOrDefault(t => t.Kind == "video");

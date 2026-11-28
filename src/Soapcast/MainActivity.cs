@@ -1,10 +1,8 @@
-using Android.App;
 using Android.Content;
 using Android.Content.PM;
 using Android.Graphics;
 using Android.OS;
 using Android.Views;
-using Android.Widget;
 
 namespace Soapcast.App;
 
@@ -539,6 +537,7 @@ public sealed class MainActivity : Activity
         row2.AddView(Ui.Secondary(this, "Play here (mirrored)", () => PlayHere(true)), Ui.Spaced(this, true));
         root.AddView(row2);
         root.AddView(Ui.Secondary(this, "Play on this phone", () => PlayHere(false)), Ui.Spaced(this));
+        root.AddView(Ui.Secondary(this, "Remote control", () => StartActivity(new Intent(this, typeof(RemoteActivity)))), Ui.Spaced(this));
 
         nowPlaying = new LinearLayout(this) { Orientation = Orientation.Vertical, Visibility = ViewStates.Gone };
         nowPlaying.AddView(Ui.Header(this, "Now playing"));

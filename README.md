@@ -1,52 +1,37 @@
 # Soapcast
 
-Send any video on your Android phone to a TV, with subtitles. Open a video with Soapcast from another app (Open with,
-Share, or a player app's external-player option) or paste a link, pick a subtitle and a TV.
+Send any video on your Android phone to a TV, with subtitles, and control the TV from the phone.
 
-**TVs:** Google Cast (no Play Services needed), DLNA/UPnP, Roku, Kodi, Miracast mirroring, or the phone itself.
+## Casting
+Open a video with Soapcast from any app (Open with, Share, external player) or paste a link, then pick a TV:
+Google Cast (no Play Services), DLNA/UPnP, Roku, Kodi, Miracast, or the phone itself. Links, local files, HLS/DASH and
+RTSP/RTMP work.
 
-**Sources:** HTTP(S) links (including media servers on your network or phone), local and shared files, HLS/DASH
-playlists, RTSP/RTMP. Headers, a title, a start position and subtitle files passed by the sending app are used, and the
-position is handed back when you leave.
-
-## How it plays
-The TV pulls everything from one relay port on the phone, with a random per-session token.
-- **Direct:** files the TV can play are passed through as they are, with native seeking.
-- **Remux:** otherwise [libVLC](https://www.videolan.org/vlc/libvlc.html) rewraps the video (MPEG-TS, or MKV for HEVC
-  on Cast) and converts audio the TV can't take (DTS, multichannel AAC, AC-3 unless passthrough is on) to AAC.
-- **Transcode:** video codecs the TV can't play become H.264 720p.
-- **Fallback:** if the TV rejects a format, it steps down by itself: original → rewrap with AAC → H.264.
-
-With root, an iptables chain keeps the relay port closed to everyone except the chosen TV.
+Files the TV can play are passed through as they are; otherwise [libVLC](https://www.videolan.org/vlc/libvlc.html)
+rewraps or transcodes them, stepping down by itself if the TV rejects a format.
 
 ## Subtitles
-Pick any language the sources offer, then a file in it; the app remembers the last language you picked. Subtitles
-are converted to WebVTT or SRT in UTF-8, including from legacy code pages.
+Pick any language, then a file. Lookup uses the sources you add under Settings → Sources, or a `sources.json` in
+`Android/data/app.soapcast/files/` ([example](config/sources.example.json)).
 
-Online lookup needs sources, which you add under **Settings → Sources** or by copying a `sources.json` to
-`Android/data/app.soapcast/files/` ([example](config/sources.example.json)):
-- `catalogSearch`: a title search URL with `{type}` (`movie`/`series`) and `{query}`, answering
-  `{"metas":[{"id","name","year"}]}`.
-- `subtitles`: sources answering `{url}/subtitles/{type}/{id}/{extra}.json` with `{"subtitles":[{"url","lang"}]}`.
-  Soapcast sends the file name, size and movie hash so sources can rank matching files first.
+## Remote control
+| TV | Mode |
+|---|---|
+| Android TV / Google TV with network debugging (port 5555) | Live screen: tap and swipe on a mirror of the TV |
+| Google TV / Android TV | D-pad and keyboard, paired by a code on the TV |
+| webOS | Touchpad for the TV's cursor |
+| Tizen, Roku, Kodi | D-pad and keyboard |
 
-Without sources it still casts, with the subtitles the sending app provided.
+ADB gives the phone full control of the TV; enable it only on a TV you own.
 
 ## Privacy
-No telemetry, analytics, ads or crash reporting. Soapcast only talks to the video's own server, the sources you set,
-and the TVs on your Wi-Fi. Nothing is backed up.
+No telemetry, ads or crash reporting. Soapcast only talks to the video's server, your sources and your TVs.
 
 ## Build
-Needs Docker only.
-
 ```
-build/android/build.sh Release    # -> out/apk-release/app.soapcast-Signed.apk
+build/android/build.sh Release    # needs Docker; -> out/apk-release/app.soapcast-Signed.apk (arm64)
 ```
-
-Without `release.keystore` the APK is signed with the build image's debug key; see the script for release signing.
-The APK is arm64 only. The code is C# (.NET for Android); `src/Soapcast.Core` is platform-free and holds the casting
-logic.
 
 ## License
-MIT (see [LICENSE](LICENSE)). Third-party components: libVLC and LibVLCSharp (LGPL-2.1-or-later, unmodified shared
-libraries), SharpCaster (MIT), Zeroconf (MIT), Google.Protobuf (BSD-3-Clause).
+MIT. Uses libVLC and LibVLCSharp (LGPL-2.1+, unmodified), SharpCaster (MIT), Zeroconf (MIT) and Google.Protobuf
+(BSD-3-Clause). The Android TV remote messages follow Google's polo.proto and androidtvremote2 (Apache-2.0).

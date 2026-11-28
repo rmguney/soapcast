@@ -1,8 +1,6 @@
-using Android.App;
 using Android.Content.PM;
 using Android.OS;
 using Android.Views;
-using Android.Widget;
 using LibVLCSharp.Platforms.Android;
 using LibVLCSharp.Shared;
 using VideoView = LibVLCSharp.Platforms.Android.VideoView;

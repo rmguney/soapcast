@@ -3,7 +3,6 @@ using Android.Content.Res;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.Views;
-using Android.Widget;
 
 namespace Soapcast.App;
 
@@ -17,8 +16,47 @@ internal static class Ui
     public static readonly Color Fg = Color.ParseColor("#FFF3DD");
     public static readonly Color OnAmber = Color.ParseColor("#2A1B08");
     public static readonly Color Muted = Color.ParseColor("#B3A084");
+    public static readonly Color KeyFace = Color.ParseColor("#33281D");
+    public static readonly Color KeyEdge = Color.ParseColor("#4A3B2B");
+    public static readonly Color PowerRed = Color.ParseColor("#9E3324");
 
     public static int Dp(Context c, float v) => (int)(v * c.Resources!.DisplayMetrics!.Density);
+
+    /// <summary>A remote-control key: a raised rounded face with a drawn icon, and a press ripple.</summary>
+    public static View Key(Context c, int icon, string label, Action onClick, Color? face = null, Color? iconColor = null)
+    {
+        var shape = new GradientDrawable();
+        shape.SetColor(face ?? KeyFace);
+        shape.SetStroke(Dp(c, 1), face is null ? KeyEdge : Color.Argb(90, 0, 0, 0));
+        shape.SetCornerRadius(Dp(c, 22));
+        var b = new ImageButton(c)
+        {
+            Background = new RippleDrawable(ColorStateList.ValueOf(Color.Argb(80, 242, 165, 65)), shape, null),
+            ContentDescription = label,
+            Elevation = Dp(c, 3),
+        };
+        b.SetImageResource(icon);
+        b.ImageTintList = ColorStateList.ValueOf(iconColor ?? Fg);
+        b.SetScaleType(ImageView.ScaleType.Center);
+        b.TooltipText = label;
+        b.Click += (_, _) => { b.PerformHapticFeedback(FeedbackConstants.VirtualKey); onClick(); };
+        return b;
+    }
+
+    public static Drawable Panel(Context c)
+    {
+        var g = new GradientDrawable();
+        g.SetColor(Card);
+        g.SetCornerRadius(Dp(c, 18));
+        return g;
+    }
+
+    public static LinearLayout.LayoutParams KeyLayout(Context c, bool square = false)
+    {
+        var lp = square ? new LinearLayout.LayoutParams(Dp(c, 52), Dp(c, 52)) : new LinearLayout.LayoutParams(0, Dp(c, 56), 1f);
+        lp.SetMargins(Dp(c, 4), Dp(c, 5), Dp(c, 4), Dp(c, 5));
+        return lp;
+    }
 
     static Drawable Pill(Context c, Color fill)
     {

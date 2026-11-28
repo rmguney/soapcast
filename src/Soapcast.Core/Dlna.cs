@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net;
 using System.Security;
 using System.Text;
 using System.Xml.Linq;
@@ -7,7 +6,8 @@ using System.Xml.Linq;
 namespace Soapcast;
 
 /// <summary>A UPnP/DLNA media renderer (most smart TVs, many Android TVs and some speakers).</summary>
-public sealed record DlnaDevice(string Name, string Address, Uri AvTransportControl, string Udn);
+/// <param name="Manufacturer">From the device description; used to suggest a remote-control protocol.</param>
+public sealed record DlnaDevice(string Name, string Address, Uri AvTransportControl, string Udn, string Manufacturer = "");
 
 public static class DlnaDiscovery
 {
@@ -52,7 +52,8 @@ public static class DlnaDiscovery
                 string.IsNullOrEmpty(name) ? location.Host : name,
                 location.Host,
                 new Uri(baseUrl, ctl),
-                dev.Element(ns + "UDN")?.Value?.Trim() ?? location.ToString());
+                dev.Element(ns + "UDN")?.Value?.Trim() ?? location.ToString(),
+                dev.Element(ns + "manufacturer")?.Value?.Trim() ?? "");
         }
         return null;
     }
@@ -67,6 +68,7 @@ public sealed class DlnaTarget(DlnaDevice device, HttpClient http) : ITarget
     bool sawPlaying;
     TimeSpan? knownDuration;
 
+    public DlnaDevice Device => device;
     public string Name => device.Name;
     public string Address => device.Address;
 

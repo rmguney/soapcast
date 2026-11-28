@@ -14,7 +14,7 @@ internal static class Discovery
         mlock?.Acquire();
         try
         {
-            var cast = FindCast(ct);
+            var cast = FindCast();
             var kodi = FindKodi(ct);
             var bind = Net.WifiAddress();
             var dlna = Safe(() => DlnaDiscovery.FindAsync(AppState.Http, TimeSpan.FromSeconds(4), bind, ct), "dlna");
@@ -44,7 +44,7 @@ internal static class Discovery
         catch (Exception e) { Soapcast.Log.W($"{what} discovery: {e.Message}"); return []; }
     }
 
-    static async Task<List<ITarget>> FindCast(CancellationToken ct)
+    static async Task<List<ITarget>> FindCast()
     {
         try
         {
