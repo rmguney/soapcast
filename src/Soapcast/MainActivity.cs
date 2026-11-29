@@ -117,6 +117,8 @@ public sealed class MainActivity : Activity
         preparing = true;
         ShowPicking(true);
         title.Text = "Looking up…";
+        chips.RemoveAllViews();
+        subFile.Visibility = ViewStates.Gone;
         info.Text = "";
         status.Text = "";
         Handoff h;
@@ -181,9 +183,10 @@ public sealed class MainActivity : Activity
     void ShowSession(CastSession s)
     {
         title.Text = s.Title?.Name is { } n ? (s.Title.Year is { } y ? $"{n} ({y})" : n) + EpisodeSuffix(s) : s.DisplayName + EpisodeSuffix(s);
-        var trk = string.Join(" · ", s.Tracks.Select(t => t.Kind == "audio" && t.Channels > 0 ? $"{t.Codec} {t.Channels}ch" : t.Codec));
+        var trk = string.Join(" · ", s.Tracks.Select(t => t.Kind == "audio" && t.Channels > 0 ? $"{t.Codec} {t.Channels}ch" : t.Codec).Distinct());
         var lines = new List<string>();
-        if (trk.Length > 0 || s.Duration is not null) lines.Add($"{trk}{(s.Duration is { } d ? $" · {Ui.Time(d)}" : "")}");
+        var length = Known(s.Duration);
+        if (trk.Length > 0 || length is not null) lines.Add(string.Join(" · ", new[] { trk, length is { } d ? Ui.Time(d) : "" }.Where(x => x.Length > 0)));
         if (Play.StartAt > TimeSpan.Zero) lines.Add($"Resumes at {Ui.Time(Play.StartAt)}");
         if (s.Facts?.IsWebPage == true) lines.Add("This link is a web page, not a video.");
         if (!s.Sources.HasCatalog && s.Sources.Subtitles.Count == 0) lines.Add("No subtitle sources yet: add them in Settings.");
@@ -250,6 +253,8 @@ public sealed class MainActivity : Activity
         new AlertDialog.Builder(this).SetTitle($"{Ui.LanguageName(pickedLang)} subtitles")!
             .SetItems(files.Select(o => o.Label).ToArray(), (_, e) => { pickedSub = files[e.Which]; ShowChips(s); })!.Show();
     }
+
+    static TimeSpan? Known(TimeSpan? t) => t > TimeSpan.Zero ? t : null;
 
     static string EpisodeSuffix(CastSession s) => s.Guess is { IsEpisode: true } r ? $" · S{r.Season:00}E{r.Episode:00}" : "";
 
@@ -365,7 +370,7 @@ public sealed class MainActivity : Activity
 
     void UpdateLine(CastSession s)
     {
-        playLine.Text = $"{s.Target?.Name} · {Ui.Time(Play.Position)}{(Play.Duration is { } d ? " of " + Ui.Time(d) : "")}";
+        playLine.Text = $"{s.Target?.Name} · {Ui.Time(Play.Position)}{(Known(Play.Duration) is { } d ? " of " + Ui.Time(d) : "")}";
         done.Text = CallingActivity is null ? "Done" : $"Back to your app at {Ui.Time(Play.ResumePoint)}";
     }
 
@@ -389,7 +394,7 @@ public sealed class MainActivity : Activity
             if (st is not null)
             {
                 Play.Position = st.Position;
-                Play.Duration = st.Duration ?? s.Duration;
+                Play.Duration = Known(st.Duration) ?? Known(s.Duration);
                 if (!userSeeking && Play.Duration is { } d && d > TimeSpan.Zero)
                 {
                     seek.Max = (int)d.TotalSeconds;
