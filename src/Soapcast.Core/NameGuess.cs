@@ -2,8 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace Soapcast;
 
-/// <summary>Title, year and episode guessed from a file name such as <c>My.Holiday.Film.2019.1080p.mp4</c> or
-/// <c>Show.Name.S02E03.720p.mkv</c>.</summary>
 public sealed partial record NameGuess(string Title, int? Year, int? Season, int? Episode)
 {
     public bool IsEpisode => Season is not null && Episode is not null;

@@ -17,8 +17,8 @@ public sealed record RemoteOption(string TvName, string Address, RemoteKind Kind
     };
 }
 
-/// <summary>Turns discovered TVs into remote-control options. It only looks at what discovery already read; nothing
-/// here contacts a TV, so no TV shows a prompt until the user picks an option.</summary>
+/// <summary>Only uses what discovery already read; nothing here contacts a TV, so no TV shows a prompt until the user
+/// picks an option.</summary>
 public static class RemoteCatalog
 {
     public static List<RemoteOption> For(IEnumerable<ITarget> targets)

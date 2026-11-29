@@ -1,7 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Platform-free logic: stream facts, title matching, subtitles, relay, local file server, firewall rules and the TV protocols.
-       Builds and tests on any .NET host; the Android app references it. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>

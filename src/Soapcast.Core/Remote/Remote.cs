@@ -13,16 +13,16 @@ public interface ISecretStore
     void Set(string key, string? value);
 }
 
-/// <summary>A connection to one TV's remote-control interface. What else it can do shows in the interfaces it adds
-/// (pointer, touch, live screen, code pairing); the remote screen picks its richest mode from those.</summary>
+/// <summary>What else a remote can do shows in the interfaces it adds (pointer, touch, live screen, code pairing);
+/// the remote screen picks its richest mode from those.</summary>
 public interface IRemote : IAsyncDisposable
 {
     string Name { get; }
 
-    /// <summary>Connects, pairing on first use. May wait for the user to accept a prompt on the TV.</summary>
+    /// <summary>Pairs on first use; may wait for the user to accept a prompt on the TV.</summary>
     Task ConnectAsync(CancellationToken ct = default);
     Task KeyAsync(RemoteKey key, CancellationToken ct = default);
-    /// <summary>Types text into the focused field (or sends it key by key where whole strings aren't supported).</summary>
+    /// <summary>Sent key by key where the TV takes no whole strings.</summary>
     Task TextAsync(string text, CancellationToken ct = default);
 }
 
@@ -47,11 +47,10 @@ public interface IScreenRemote : ITouchRemote
     /// It ends when the connection closes or <paramref name="ct"/> is cancelled.</summary>
     Task<Stream> OpenScreenAsync(int width, int height, CancellationToken ct = default);
 
-    /// <summary>Ends the capture on the TV (it can outlive a closed stream while the picture doesn't change).</summary>
+    /// <summary>The capture on the TV can outlive a closed stream while the picture doesn't change.</summary>
     Task StopScreenAsync(CancellationToken ct = default);
 }
 
-/// <summary>A remote that pairs by a code the TV shows, which the user types on the phone.</summary>
 public interface ICodePairing
 {
     bool IsPaired { get; }
@@ -71,7 +70,6 @@ public static class AndroidKeys
     };
 }
 
-/// <summary>Key text input for remotes without a text API: letters, digits and space as single key presses.</summary>
 public static class TypeByKeys
 {
     public static async Task SendAsync(string text, Func<char, Task<bool>> sendChar)

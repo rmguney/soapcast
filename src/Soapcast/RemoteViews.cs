@@ -5,7 +5,6 @@ using Soapcast.Remote;
 
 namespace Soapcast.App;
 
-/// <summary>A remote's direction pad: press an arrow or the OK centre, or swipe anywhere for the arrows.</summary>
 internal sealed class GesturePad : View
 {
     readonly Action<RemoteKey> key;
@@ -18,18 +17,18 @@ internal sealed class GesturePad : View
     {
         this.key = key;
         ContentDescription = "Direction pad";
-        ring.Color = Ui.KeyFace;
+        ring.Color = Ui.Surface;
         edge.Color = Ui.KeyEdge;
         edge.SetStyle(Paint.Style.Stroke);
         edge.StrokeWidth = Ui.Dp(c, 1.5f);
-        ok.Color = Ui.Amber;
-        lit.Color = Color.Argb(70, 242, 165, 65);
+        ok.Color = Ui.Accent;
+        lit.Color = Color.Argb(70, 247, 178, 200);
         chevron.Color = Ui.Fg;
         chevron.SetStyle(Paint.Style.Stroke);
         chevron.StrokeWidth = Ui.Dp(c, 3);
         chevron.StrokeCap = Paint.Cap.Round;
         chevron.StrokeJoin = Paint.Join.Round;
-        label.Color = Ui.OnAmber;
+        label.Color = Ui.OnAccent;
         label.TextAlign = Paint.Align.Center;
         label.TextSize = Ui.Dp(c, 18);
         label.FakeBoldText = true;
@@ -68,7 +67,6 @@ internal sealed class GesturePad : View
         Chevron(cx + arm + s / 2, cy, 1, 0);
     }
 
-    /// <summary>The key under a point: OK in the centre, an arrow in the ring's quarters.</summary>
     RemoteKey At(float x, float y)
     {
         var (cx, cy, r) = Geometry();
@@ -105,8 +103,7 @@ internal sealed class GesturePad : View
     }
 }
 
-/// <summary>The phone as a trackpad for the TV's cursor: drag to move, tap to click, two fingers to scroll. Moves
-/// are batched so the TV gets a steady stream of small steps rather than one message per touch event.</summary>
+// Moves are batched: the TV gets a steady stream of small steps, not one message per touch event.
 internal sealed class Touchpad : TextView
 {
     readonly IPointerRemote remote;
@@ -120,9 +117,10 @@ internal sealed class Touchpad : TextView
         this.remote = remote;
         this.send = send;
         Text = "Drag to move · tap to click · two fingers to scroll";
-        Gravity = GravityFlags.Center;
+        Gravity = GravityFlags.Bottom | GravityFlags.CenterHorizontal;
+        SetPadding(0, 0, 0, Ui.Dp(c, 14));
         SetTextColor(Ui.Muted);
-        Background = Ui.Panel(c);
+        Background = Ui.Shape(c, Ui.Surface, 24);
     }
 
     public override bool OnTouchEvent(MotionEvent? e)
@@ -167,7 +165,6 @@ internal sealed class Touchpad : TextView
     }
 }
 
-/// <summary>The live TV screen: taps tap the TV at the same spot, drags swipe.</summary>
 internal sealed class ScreenTouch : FrameLayout
 {
     readonly ITouchRemote remote;
@@ -190,7 +187,7 @@ internal sealed class ScreenTouch : FrameLayout
     protected override void OnSizeChanged(int w, int h, int oldw, int oldh)
     {
         base.OnSizeChanged(w, h, oldw, oldh);
-        // Letterbox the video to the TV's aspect ratio so touch positions map one to one.
+        // Letterboxed so touch positions map one to one.
         int vw = w, vh = (int)(w / aspect);
         if (vh > h) { vh = h; vw = (int)(h * aspect); }
         Post(() => video.LayoutParameters = new LayoutParams(vw, vh, GravityFlags.Center));

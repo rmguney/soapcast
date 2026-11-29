@@ -3,10 +3,9 @@ using System.Text.Json.Nodes;
 
 namespace Soapcast.Remote;
 
-/// <summary>The SSAP WebSocket API of webOS smart TVs (wss on 3001, ws on 3000 for older firmware). The first
-/// connection shows a pairing prompt on the TV; the client key it returns is kept. Buttons and the cursor go through
-/// the TV's pointer socket, which only takes relative moves, so this remote offers a touchpad rather than taps at
-/// screen positions.</summary>
+/// <summary>The SSAP WebSocket API of webOS smart TVs (plain ws for older firmware). The first connection shows a
+/// pairing prompt on the TV; the client key it returns is kept. The TV's pointer socket only takes relative moves,
+/// so this remote offers a touchpad rather than taps at screen positions.</summary>
 public sealed class WebOsRemote(string name, string address, ISecretStore store, int wsPort = 3000, int wssPort = 3001) : IPointerRemote
 {
     // The registration manifest the open-source webOS clients send. Newer firmware rejects the signed form; the
@@ -73,14 +72,14 @@ public sealed class WebOsRemote(string name, string address, ISecretStore store,
             if (withKey && !attempts[i + 1].Item2) store.Set(KeyKey, null);
         }
         loop = new CancellationTokenSource();
-        _ = Task.Run(() => ReadLoop(ws, loop.Token));
+        Task.Run(() => ReadLoop(ws, loop.Token)).Forget(name);
         var sock = await RequestAsync("com.webos.service.networkinput/getPointerInputSocket", null, ct);
         var path = sock?["socketPath"]?.GetValue<string>() ?? throw new InvalidOperationException("no pointer socket");
         pointer = await WsChannel.ConnectAsync(new Uri(path), ct);
     }
 
-    /// <summary>True once registered (the TV may first answer with a prompt notice and wait up to two minutes);
-    /// false when the TV rejects the manifest.</summary>
+    // True once registered (the TV may first answer with a prompt notice and wait up to two minutes); false when the TV
+    // rejects the manifest.
     async Task<bool> AwaitRegistered(CancellationToken ct)
     {
         using var t = CancellationTokenSource.CreateLinkedTokenSource(ct);

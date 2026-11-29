@@ -6,10 +6,9 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace Soapcast.Remote;
 
-/// <summary>The Android TV Remote protocol v2 (what Google TV / Android TV phone remotes use): TLS with a self-signed
-/// client certificate, varint-framed protobuf messages, pairing on port 6467 by a six-digit hex code shown on the TV,
-/// then keys, volume and text on port 6466. Message layout follows Google's polo.proto and the remotemessage.proto
-/// of the open-source androidtvremote2 client (Apache-2.0).</summary>
+/// <summary>Android TV Remote protocol v2: TLS with a self-signed client certificate, varint-framed protobuf, pairing
+/// by a six-digit hex code shown on the TV. Message layout follows Google's polo.proto and the remotemessage.proto of
+/// the open-source androidtvremote2 client (Apache-2.0).</summary>
 public sealed class AtvRemote(string name, string address, ISecretStore store, string clientName = "Soapcast", int pairPort = 6467, int remotePort = 6466)
     : IRemote, ICodePairing
 {
@@ -76,7 +75,6 @@ public sealed class AtvRemote(string name, string address, ISecretStore store, s
         return f;
     }
 
-    /// <summary>Starts pairing; the TV then shows a six-character hex code.</summary>
     public async Task StartPairingAsync(CancellationToken ct = default)
     {
         if (pairing is not null) await pairing.DisposeAsync();
@@ -106,9 +104,8 @@ public sealed class AtvRemote(string name, string address, ISecretStore store, s
         pairing = null;
     }
 
-    /// <summary>SHA-256 over the client modulus and exponent, the server modulus and exponent (minimal big-endian
-    /// bytes) and the last four code digits as two bytes; the first two digits must equal the hash's first byte.
-    /// Null when they don't, which means a mistyped code.</summary>
+    /// <summary>Null when the code's first two digits don't match the hash's first byte, which means a mistyped
+    /// code.</summary>
     public static byte[]? PairingSecret(RSAParameters client, RSAParameters server, string code)
     {
         static byte[] Trim(byte[] b) { int i = 0; while (i < b.Length - 1 && b[i] == 0) i++; return b[i..]; }
@@ -129,7 +126,7 @@ public sealed class AtvRemote(string name, string address, ISecretStore store, s
             throw new InvalidOperationException("the TV no longer knows this phone: pair again", e);
         }
         loop = new CancellationTokenSource();
-        _ = Task.Run(() => ReadLoop(remote, loop.Token));
+        Task.Run(() => ReadLoop(remote, loop.Token)).Forget(name);
         using var t = CancellationTokenSource.CreateLinkedTokenSource(ct);
         t.CancelAfter(TimeSpan.FromSeconds(10));
         await started.Task.WaitAsync(t.Token);
@@ -181,8 +178,6 @@ public sealed class AtvRemote(string name, string address, ISecretStore store, s
 
     public Task KeyAsync(RemoteKey key, CancellationToken ct = default) => Press(AndroidKeys.Code(key), ct);
 
-    /// <summary>Inserts the text into the focused field (IME batch edit) once the TV has reported a text field;
-    /// otherwise falls back to key presses for letters, digits and space.</summary>
     public async Task TextAsync(string text, CancellationToken ct = default)
     {
         if (imeCounter > 0 || fieldCounter > 0)

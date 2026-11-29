@@ -1,8 +1,8 @@
 namespace Soapcast.Remote;
 
-/// <summary>Splits an Annex B byte stream into NAL units, each with its start code. A unit is complete when the next
-/// start code arrives; on a live screen that only changes now and then, <see cref="Flush"/> hands over the last one
-/// once the stream has gone quiet.</summary>
+/// <summary>NAL units keep their start code. A unit is complete only when the next start code arrives; on a live
+/// screen that only changes now and then, <see cref="Flush"/> hands over the last one once the stream has gone
+/// quiet.</summary>
 public sealed class AnnexB
 {
     readonly List<byte> pending = new(1 << 16);
@@ -24,7 +24,6 @@ public sealed class AnnexB
         return done;
     }
 
-    /// <summary>The buffered unit, if any; call when no more data has come for a while.</summary>
     public byte[]? Flush()
     {
         if (pending.Count <= 4 || FindStart(0) != 0) return null;

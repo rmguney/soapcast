@@ -4,14 +4,12 @@ using System.Net.Http.Headers;
 
 namespace Soapcast;
 
-/// <summary>A video handed over by another app: its URL plus what that app said about it (title, HTTP headers to send,
-/// MIME type). Local files are served on loopback first (see <see cref="LocalFileServer"/>), so this is always a URL.</summary>
+/// <summary>Local files are served on loopback first (see <see cref="LocalFileServer"/>), so this is always a URL.</summary>
 public sealed record MediaSource(Uri Url, string? Title = null, IReadOnlyDictionary<string, string>? Headers = null,
     string? MimeType = null, string? FileName = null)
 {
     static readonly string[] PlaylistMimes = ["application/x-mpegurl", "application/vnd.apple.mpegurl", "audio/mpegurl", "application/dash+xml"];
 
-    /// <summary>HLS or DASH: a playlist of segments, not one file.</summary>
     public bool IsPlaylist =>
         Url.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase) ||
         Url.AbsolutePath.EndsWith(".mpd", StringComparison.OrdinalIgnoreCase) ||
@@ -19,11 +17,9 @@ public sealed record MediaSource(Uri Url, string? Title = null, IReadOnlyDiction
 
     public bool IsHttp => Url.Scheme is "http" or "https";
 
-    /// <summary>The relay can only pass on a single HTTP file byte for byte; playlists and other protocols (RTSP, RTMP,
-    /// UDP...) go through libVLC, which reads them and sends the TV one continuous stream.</summary>
+    /// <summary>The relay can only pass on a single HTTP file byte for byte; anything else goes through libVLC.</summary>
     public bool NeedsRemux => IsPlaylist || !IsHttp;
 
-    /// <summary>libVLC input options for the headers the sending app asked for.</summary>
     public IReadOnlyList<string> VlcOptions()
     {
         var o = new List<string>();
@@ -43,8 +39,7 @@ public sealed record MediaSource(Uri Url, string? Title = null, IReadOnlyDiction
     }
 }
 
-/// <summary>What the source's server says about the file. <see cref="MovieHash"/> is the 64-bit hash subtitle
-/// databases match files with.</summary>
+/// <summary><see cref="MovieHash"/> is the 64-bit hash subtitle databases match files with.</summary>
 public sealed record StreamFacts(string? FileName, long? FileSize, string? MovieHash, string? ContentType)
 {
     public static readonly StreamFacts None = new(null, null, null, null);
@@ -52,8 +47,7 @@ public sealed record StreamFacts(string? FileName, long? FileSize, string? Movie
     public bool IsWebPage => ContentType is { } t && (t.StartsWith("text/html") || t.StartsWith("application/xhtml"));
 }
 
-/// <summary>Reads file name, size, type and movie hash with two small range requests (the first and last 64 KiB),
-/// the way any player would touch the file. Works for any HTTP server that supports byte ranges.</summary>
+/// <summary>Reads only the first and last 64 KiB, the way any player would touch the file.</summary>
 public static class StreamProbe
 {
     const int Chunk = 64 * 1024;
@@ -111,7 +105,6 @@ public static class StreamProbe
         return (n == want ? buf : buf[..n], size, type, file);
     }
 
-    /// <summary>File size plus the 64-bit little-endian word sums of the first and last 64 KiB, as 16 hex digits.</summary>
     public static string MovieHash(long size, ReadOnlySpan<byte> head, ReadOnlySpan<byte> tail)
     {
         ulong sum = (ulong)size;
@@ -120,7 +113,7 @@ public static class StreamProbe
         return sum.ToString("x16");
     }
 
-    /// <summary>The last path segment, when it looks like a file name rather than an id or index.</summary>
+    /// <summary>Null when the last path segment looks like an id or index rather than a file name.</summary>
     public static string? NameFromUrl(Uri u)
     {
         var last = Uri.UnescapeDataString(u.Segments.LastOrDefault()?.Trim('/') ?? "");

@@ -29,8 +29,8 @@ public static class RokuDiscovery
     }
 }
 
-/// <summary>Roku over its External Control Protocol, using the built-in "Play on Roku" media player (channel 15985).
-/// Limits: no subtitles, and no seek other than restarting a live remux.</summary>
+/// <summary>Channel 15985 is the built-in "Play on Roku" media player. No subtitles, and no seek other than restarting
+/// a live remux.</summary>
 public sealed class RokuTarget(RokuDevice device, HttpClient http) : ITarget
 {
     public RokuDevice Device => device;

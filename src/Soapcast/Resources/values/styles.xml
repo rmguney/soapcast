@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="Soapcast" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+    <item name="android:windowBackground">@color/soapcast_bg</item>
+    <item name="android:colorAccent">@color/soapcast_accent</item>
+    <item name="android:alertDialogTheme">@style/Soapcast.Dialog</item>
+  </style>
+  <style name="Soapcast.Dialog" parent="@android:style/Theme.DeviceDefault.Dialog.Alert">
+    <item name="android:colorAccent">@color/soapcast_accent</item>
+    <item name="android:windowBackground">@drawable/dialog_bg</item>
+  </style>
+  <style name="Soapcast.Sheet">
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:windowAnimationStyle">@android:style/Animation.InputMethod</item>
+  </style>
+  <color name="soapcast_bg">#070912</color>
+  <color name="soapcast_accent">#F7B2C8</color>
+</resources>

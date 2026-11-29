@@ -3,8 +3,8 @@ using System.Text;
 
 namespace Soapcast.Remote;
 
-/// <summary>A text WebSocket to a TV. TVs serve their remote APIs with self-signed certificates, so certificate checks
-/// are off for this one connection only (never for the app's shared HTTP client).</summary>
+// TVs serve their remote APIs with self-signed certificates, so certificate checks are off for this one connection only
+// (never for the app's shared HTTP client).
 internal sealed class WsChannel : IAsyncDisposable
 {
     readonly ClientWebSocket ws = new();
@@ -30,7 +30,7 @@ internal sealed class WsChannel : IAsyncDisposable
         finally { sendLock.Release(); }
     }
 
-    /// <summary>The next whole text message, or null once the socket closed.</summary>
+    // The next whole text message, or null once the socket closed.
     public async Task<string?> ReceiveAsync(CancellationToken ct = default)
     {
         var buf = new byte[16 * 1024];

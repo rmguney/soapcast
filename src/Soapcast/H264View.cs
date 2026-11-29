@@ -8,8 +8,7 @@ using Soapcast.Remote;
 
 namespace Soapcast.App;
 
-/// <summary>Shows a raw H.264 (Annex B) stream with Android's hardware decoder, one NAL unit per input buffer, for
-/// the lowest latency. A changed SPS (a restarted capture at another size) reconfigures the decoder.</summary>
+// One NAL unit per input buffer, for the lowest latency. A changed SPS is a capture restarted at another size.
 internal sealed class H264View : TextureView, TextureView.ISurfaceTextureListener
 {
     Surface? surface;
@@ -48,8 +47,8 @@ internal sealed class H264View : TextureView, TextureView.ISurfaceTextureListene
         run = null;
     }
 
-    /// <summary>A TV screen that isn't changing sends nothing, so a unit is also handed to the decoder (and its
-    /// picture shown) once no data has come for a moment, instead of waiting for the next frame.</summary>
+    // A TV screen that isn't changing sends nothing, so a unit is also handed to the decoder (and its picture shown)
+    // once no data has come for a moment, instead of waiting for the next frame.
     static async Task Decode(Stream input, int width, int height, Surface target, CancellationToken ct)
     {
         MediaCodec? codec = null;
@@ -109,7 +108,6 @@ internal sealed class H264View : TextureView, TextureView.ISurfaceTextureListene
             {
                 if (await Task.WhenAny(read, Task.Delay(150, ct)) != read)
                 {
-                    // Quiet: show what has arrived.
                     if (splitter.Flush() is { } last) Feed(last);
                     Drain(20_000);
                     continue;

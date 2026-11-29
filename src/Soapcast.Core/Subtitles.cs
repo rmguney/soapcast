@@ -4,8 +4,8 @@ using System.Text.RegularExpressions;
 
 namespace Soapcast;
 
-/// <summary>One subtitle file. <see cref="Lang"/> is ISO 639-2/T ("deu", "eng") or "und" when unknown;
-/// <see cref="Source"/> is the subtitle source's name, or the sending app's for subtitles it handed over.</summary>
+/// <summary><see cref="Lang"/> is ISO 639-2/T, or "und" when unknown; <see cref="Source"/> is the subtitle source's
+/// name, or the sending app's for subtitles it handed over.</summary>
 public sealed record SubtitleOption(string Source, string Url, string Lang, int Rank, string? Name = null)
 {
     public string Label => Name ?? $"{Source} #{Rank}";
@@ -13,8 +13,7 @@ public sealed record SubtitleOption(string Source, string Url, string Lang, int 
 
 public sealed class SubtitleFinder(HttpClient http, IReadOnlyList<SubtitleSource> sources)
 {
-    /// <summary>Queries every source in parallel and returns every language, each in source order and then each
-    /// source's own ranking (they sort file-name and hash matches first).</summary>
+    /// <summary>Sources already rank file-name and hash matches first.</summary>
     public async Task<List<SubtitleOption>> FindAsync(TitleId title, StreamFacts? facts, int perSourcePerLang = 8,
         CancellationToken ct = default)
     {
@@ -58,15 +57,12 @@ public sealed class SubtitleFinder(HttpClient http, IReadOnlyList<SubtitleSource
 
 public sealed record Cue(TimeSpan Start, TimeSpan End, string Text);
 
-/// <summary>Parsed subtitle cues, written back out as WebVTT (Google Cast) or SRT (DLNA, Kodi, the local player), optionally shifted.</summary>
 public sealed partial class SubtitleText(List<Cue> cues)
 {
     public IReadOnlyList<Cue> Cues => cues;
 
     static SubtitleText() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-    /// <summary>UTF-8 (with or without BOM) or UTF-16 when marked; otherwise the legacy code page older subtitle
-    /// files in that language use.</summary>
     public static string Decode(byte[] b, string lang)
     {
         if (b.Length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF) return Encoding.UTF8.GetString(b, 3, b.Length - 3);
@@ -129,7 +125,7 @@ public sealed partial class SubtitleText(List<Cue> cues)
         return cues.OrderBy(c => c.Start).ToList();
     }
 
-    /// <summary>Accepts h:mm:ss,fff / hh:mm:ss.fff / mm:ss.fff / h:mm:ss.cc (ASS centiseconds).</summary>
+    // Accepts h:mm:ss,fff / hh:mm:ss.fff / mm:ss.fff / h:mm:ss.cc (ASS centiseconds).
     internal static TimeSpan Time(string s)
     {
         s = s.Replace(',', '.');
@@ -143,8 +139,7 @@ public sealed partial class SubtitleText(List<Cue> cues)
         return new TimeSpan(0, h, m, sec, ms);
     }
 
-    /// <summary>Cues shifted back by <paramref name="offset"/> (for a stream restarted at that position); cues that end
-    /// before zero are dropped.</summary>
+    // For a stream restarted at offset.
     IEnumerable<Cue> Shifted(TimeSpan offset) => cues
         .Select(c => c with { Start = c.Start - offset, End = c.End - offset })
         .Where(c => c.End > TimeSpan.Zero)

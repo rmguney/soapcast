@@ -1,83 +1,67 @@
 using Android.Content;
 using Android.Content.PM;
+using Android.Graphics;
 using Android.Views;
 using Soapcast.Remote;
 
 namespace Soapcast.App;
 
-/// <summary>Remote control for the TVs on the Wi-Fi. Picks the richest mode the connection offers (live screen,
-/// touchpad, gesture pad) and keeps the simpler controls and the phone keyboard underneath. Nothing contacts a TV
-/// until the user picks one.</summary>
-[Activity(Exported = false, Theme = "@android:style/Theme.DeviceDefault.NoActionBar", LaunchMode = LaunchMode.SingleTop,
+// Opened for one TV the user picked; nothing contacts a TV before that.
+[Activity(Exported = false, Theme = "@style/Soapcast", LaunchMode = LaunchMode.SingleTop, ScreenOrientation = ScreenOrientation.Portrait,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.KeyboardHidden,
     WindowSoftInputMode = SoftInput.AdjustResize)]
 public sealed class RemoteActivity : Activity
 {
     enum Mode { Screen, Touchpad, Pad }
 
-    Settings settings = null!;
+    static readonly Color Online = Color.ParseColor("#9FD9B0");
+    static readonly Color Offline = Color.ParseColor("#E5566F");
+
     PrefsStore store = null!;
     readonly CancellationTokenSource cts = new();
-    LinearLayout pickBox = null!, controlBox = null!, modeRow = null!;
-    ScrollView pickScroll = null!;
+    readonly List<(Mode Mode, Button Tab)> tabs = [];
+    RemoteOption option = null!;
+    LinearLayout controlBox = null!, modeRow = null!, failBox = null!;
     FrameLayout surfaceBox = null!;
-    TextView title = null!, note = null!;
-    EditText typed = null!;
+    ScrollView pairScroll = null!;
+    TextView note = null!, hint = null!, failTitle = null!, failText = null!;
+    View dot = null!, power = null!;
+    EditText typed = null!, code = null!;
+    TaskCompletionSource<string?>? codeWait;
     IRemote? remote;
     bool screenMode;
     H264View? screen;
 
+    public static void Open(Activity a, IReadOnlyList<RemoteOption> options)
+    {
+        void Start(RemoteOption o) => a.StartActivity(new Intent(a, typeof(RemoteActivity))
+            .PutExtra("name", o.TvName).PutExtra("address", o.Address).PutExtra("kind", o.Kind.ToString()).PutExtra("port", o.Port));
+        if (options.Count == 0) { Ui.Toast(a, "Soapcast has no remote for this TV"); return; }
+        if (options.Count == 1) { Start(options[0]); return; }
+        new AlertDialog.Builder(a).SetTitle("Remote for " + options[0].TvName)!
+            .SetItems(options.Select(o => RemoteOption.Describe(o.Kind)).ToArray(), (_, e) => Start(options[e.Which]))!.Show();
+    }
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
-        settings = new Settings(this);
+        App.Init(this);
+        var settings = new Settings(this);
         store = new PrefsStore(this);
+        var address = Intent!.GetStringExtra("address") ?? "";
+        var kind = Enum.TryParse<RemoteKind>(Intent.GetStringExtra("kind"), out var k) ? k : RemoteKind.Roku;
+        option = new RemoteOption(Intent.GetStringExtra("name") ?? address, address, kind,
+            kind == RemoteKind.Kodi ? settings.KodiHosts.FirstOrDefault(h => h.Address == address) : null, Intent.GetIntExtra("port", 0));
         BuildUi();
-        Ui.StyleBars(this);
-        _ = ListTvs();
-    }
-
-    async Task ListTvs()
-    {
-        pickBox.RemoveAllViews();
-        pickBox.AddView(Ui.Text(this, "Searching the Wi-Fi for TVs…", 14, Ui.Muted));
-        List<RemoteOption> options;
-        try { options = RemoteCatalog.For(await Discovery.FindAsync(this, settings.KodiHosts, cts.Token)); }
-        catch (Exception e) { Soapcast.Log.W($"remote discovery: {e.Message}"); options = []; }
-        pickBox.RemoveAllViews();
-        foreach (var o in options) pickBox.AddView(Ui.Primary(this, o.Label, () => _ = Connect(o)), Ui.Spaced(this));
-        if (options.Count == 0) pickBox.AddView(Ui.Text(this, Net.WifiAddress() is null ? "Connect to the TV's Wi-Fi." : "No TVs found on this Wi-Fi.", 14, Ui.Muted));
-        var row = Row();
-        row.AddView(Ui.Secondary(this, "Search again", () => _ = ListTvs()), Ui.Spaced(this, true));
-        row.AddView(Ui.Secondary(this, "Add by address", AddByAddress), Ui.Spaced(this, true));
-        pickBox.AddView(row);
-    }
-
-    void AddByAddress()
-    {
-        var box = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        var addr = Ui.Field(this, "TV address (IP)");
-        var kinds = Enum.GetValues<RemoteKind>();
-        var kind = new Spinner(this)
-        {
-            Adapter = new ArrayAdapter<string>(this, Android.Resource.Layout.SimpleSpinnerDropDownItem, kinds.Select(RemoteOption.Describe).ToList()),
-        };
-        box.AddView(addr);
-        box.AddView(kind);
-        new AlertDialog.Builder(this).SetTitle("Add a TV")!.SetView(Padded(box))!
-            .SetPositiveButton("Connect", (_, _) =>
-            {
-                var a = addr.Text?.Trim() ?? "";
-                if (a.Length == 0) return;
-                _ = Connect(new RemoteOption(a, a, kinds[Math.Max(0, kind.SelectedItemPosition)]));
-            })!.SetNegativeButton("Cancel", (_, _) => { })!.Show();
+        Ui.StyleBars(this, Ui.Bg);
+        _ = Connect(option);
     }
 
     async Task Connect(RemoteOption o)
     {
         await Disconnect();
+        Show(null);
         var r = RemoteCatalog.Create(o, AppState.Http, store);
-        title.Text = o.Label;
         note.Text = o.Kind switch
         {
             RemoteKind.Adb => "Connecting… accept \"allow debugging\" on the TV if it asks. ADB gives this phone full control of the TV.",
@@ -86,53 +70,65 @@ public sealed class RemoteActivity : Activity
         };
         try
         {
-            if (r is ICodePairing { IsPaired: false } p && !await PairWithCode(p, o)) { await r.DisposeAsync(); note.Text = ""; return; }
+            if (r is ICodePairing { IsPaired: false } p && !await PairWithCode(p))
+            {
+                await r.DisposeAsync();
+                ShowFailed("Not paired", "Pairing was cancelled.");
+                return;
+            }
             await r.ConnectAsync(cts.Token);
         }
         catch (Exception e)
         {
             Soapcast.Log.W($"remote connect: {e.GetType().Name}: {e.Message}");
-            note.Text = e is System.OperationCanceledException ? "Couldn't connect: the TV didn't answer in time." : $"Couldn't connect: {e.Message}";
+            ShowFailed("Couldn't connect", e is System.OperationCanceledException or HttpRequestException or System.Net.Sockets.SocketException
+                ? "The TV didn't answer. Check that it is on and on the same Wi-Fi."
+                : e.Message);
             await r.DisposeAsync();
             return;
         }
         remote = r;
-        note.Text = "";
-        pickScroll.Visibility = ViewStates.Gone;
-        controlBox.Visibility = ViewStates.Visible;
+        Show(controlBox);
         ShowModes();
     }
 
-    async Task<bool> PairWithCode(ICodePairing p, RemoteOption o)
+    async Task<bool> PairWithCode(ICodePairing p)
     {
         note.Text = "Asking the TV for a pairing code…";
         await p.StartPairingAsync(cts.Token);
         while (true)
         {
-            var code = await AskCode(o.TvName);
-            if (code is null) return false;
-            try { await p.FinishPairingAsync(code, cts.Token); return true; }
+            var entered = await AskCode();
+            if (entered is null) return false;
+            try { await p.FinishPairingAsync(entered, cts.Token); return true; }
             catch (ArgumentException e) { Toast(e.Message); }
         }
     }
 
-    Task<string?> AskCode(string tv)
+    Task<string?> AskCode()
     {
-        var tcs = new TaskCompletionSource<string?>();
-        var input = Ui.Field(this, "Code shown on the TV");
-        input.SetSingleLine(true);
-        input.InputType = Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextFlagCapCharacters;
-        new AlertDialog.Builder(this).SetTitle($"Pair with {tv}")!.SetView(Padded(input))!
-            .SetPositiveButton("Pair", (_, _) => tcs.TrySetResult(input.Text))!
-            .SetNegativeButton("Cancel", (_, _) => tcs.TrySetResult(null))!
-            .SetOnCancelListener(new CancelListener(() => tcs.TrySetResult(null)))!
-            .Show();
-        return tcs.Task;
+        codeWait = new TaskCompletionSource<string?>();
+        code.Text = "";
+        Show(pairScroll);
+        code.RequestFocus();
+        return codeWait.Task;
     }
 
-    sealed class CancelListener(Action a) : Java.Lang.Object, IDialogInterfaceOnCancelListener
+    void Show(View? box)
     {
-        public void OnCancel(IDialogInterface? d) => a();
+        foreach (var v in new View[] { controlBox, pairScroll, failBox }) v.Visibility = v == box ? ViewStates.Visible : ViewStates.Gone;
+        note.Text = "";
+        var connected = box == controlBox;
+        dot.Background = Ui.Shape(this, connected ? Online : Offline, 5);
+        dot.ContentDescription = connected ? "Connected" : "Not connected";
+        power.Visibility = connected ? ViewStates.Visible : ViewStates.Gone;
+    }
+
+    void ShowFailed(string title, string message)
+    {
+        Show(failBox);
+        failTitle.Text = title;
+        failText.Text = message;
     }
 
     void StopScreen()
@@ -146,8 +142,13 @@ public sealed class RemoteActivity : Activity
     async Task Disconnect()
     {
         StopScreen();
-        if (remote is not null) await remote.DisposeAsync();
+        var r = remote;
         remote = null;
+        if (r is not null)
+        {
+            try { await r.DisposeAsync(); }
+            catch (Exception e) { Soapcast.Log.Caught("remote close", e); }
+        }
     }
 
     void ShowModes()
@@ -158,9 +159,18 @@ public sealed class RemoteActivity : Activity
         if (r is IPointerRemote) modes.Add(Mode.Touchpad);
         modes.Add(Mode.Pad);
         modeRow.RemoveAllViews();
-        if (modes.Count > 1)
-            foreach (var m in modes)
-                modeRow.AddView(Ui.Secondary(this, m switch { Mode.Screen => "Live screen", Mode.Touchpad => "Touchpad", _ => "Pad" }, () => SetMode(m)), Ui.Spaced(this, true));
+        tabs.Clear();
+        modeRow.Visibility = modes.Count > 1 ? ViewStates.Visible : ViewStates.Gone;
+        foreach (var m in modes)
+        {
+            var tab = new Button(this) { Text = m switch { Mode.Screen => "Live screen", Mode.Touchpad => "Touchpad", _ => "Pad" }, TextSize = 14, StateListAnimator = null };
+            tab.SetAllCaps(false);
+            tab.SetMinHeight(Ui.Dp(this, 40));
+            tab.SetMinimumHeight(Ui.Dp(this, 40));
+            tab.Click += (_, _) => SetMode(m);
+            tabs.Add((m, tab));
+            modeRow.AddView(tab, new LinearLayout.LayoutParams(0, Ui.Dp(this, 40), 1f));
+        }
         SetMode(modes[0]);
     }
 
@@ -168,7 +178,16 @@ public sealed class RemoteActivity : Activity
     {
         StopScreen();
         screenMode = m == Mode.Screen;
+        foreach (var (mode, tab) in tabs)
+        {
+            var on = mode == m;
+            tab.Background = Ui.Shape(this, on ? Ui.KeyEdge : Color.Transparent, 10);
+            tab.SetTextColor(on ? Ui.Fg : Ui.Muted);
+            tab.SetTypeface(null, on ? TypefaceStyle.Bold : TypefaceStyle.Normal);
+        }
         surfaceBox.RemoveAllViews();
+        hint.Visibility = m == Mode.Touchpad ? ViewStates.Gone : ViewStates.Visible;
+        hint.Text = m == Mode.Screen ? "Tap and swipe on the TV's screen" : "Tap an arrow or swipe on the pad";
         switch (m)
         {
             case Mode.Screen when remote is IScreenRemote sr: StartScreen(sr); break;
@@ -210,6 +229,8 @@ public sealed class RemoteActivity : Activity
         });
     }
 
+    void Key(RemoteKey k) => Send(r => r.KeyAsync(k));
+
     void SendText()
     {
         var text = typed.Text ?? "";
@@ -219,79 +240,150 @@ public sealed class RemoteActivity : Activity
     }
 
     void ConfirmPower() =>
-        new AlertDialog.Builder(this).SetMessage("Turn the TV off?")!
-            .SetPositiveButton("Turn off", (_, _) => Send(r => r.KeyAsync(RemoteKey.Power)))!
+        new AlertDialog.Builder(this).SetMessage($"Turn {option.TvName} off?")!
+            .SetPositiveButton("Turn off", (_, _) => Key(RemoteKey.Power))!
             .SetNegativeButton("Cancel", (_, _) => { })!.Show();
+
+    ImageButton Pill(int icon, string label, Action click, int w, int h, Color fill, Color tint)
+    {
+        var b = Ui.Round(this, icon, label, click, fill, tint);
+        b.LayoutParameters = new LinearLayout.LayoutParams(Ui.Dp(this, w), Ui.Dp(this, h));
+        return b;
+    }
 
     void BuildUi()
     {
         var root = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        var pad = Ui.Dp(this, 16);
-        root.SetPadding(pad, pad, pad, pad);
         root.SetBackgroundColor(Ui.Bg);
 
-        title = Ui.Text(this, "Remote control", 20, Ui.Fg, bold: true);
+        var head = Ui.Row(this);
+        head.SetGravity(GravityFlags.CenterVertical);
+        head.AddView(Pill(Resource.Drawable.ic_chevron_left, "Back to Soapcast", Finish, 44, 44, Ui.Surface, Ui.Fg));
+        var names = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        names.SetPadding(Ui.Dp(this, 10), 0, Ui.Dp(this, 10), 0);
+        var nameRow = Ui.Row(this);
+        nameRow.SetGravity(GravityFlags.CenterVertical);
+        var name = Ui.Text(this, option.TvName, 18, Ui.Fg, bold: true);
+        name.SetSingleLine(true);
+        name.Ellipsize = Android.Text.TextUtils.TruncateAt.End;
+        nameRow.AddView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, 0f));
+        dot = new View(this) { Background = Ui.Shape(this, Offline, 5) };
+        nameRow.AddView(dot, new LinearLayout.LayoutParams(Ui.Dp(this, 10), Ui.Dp(this, 10)) { LeftMargin = Ui.Dp(this, 8) });
+        names.AddView(nameRow);
+        names.AddView(Ui.Text(this, RemoteOption.Describe(option.Kind), 13, Ui.Muted));
+        head.AddView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+        power = Pill(Resource.Drawable.ic_key_power, "Turn the TV off", ConfirmPower, 44, 44, Ui.PowerRed, Ui.Fg);
+        head.AddView(power);
+        root.AddView(head);
         note = Ui.Text(this, "", 13, Ui.Muted);
-        root.AddView(title);
-        root.AddView(note);
-
-        pickBox = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        pickScroll = new ScrollView(this);
-        pickScroll.AddView(pickBox);
-        root.AddView(pickScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
+        root.AddView(note, Ui.Full(this, 8, 0));
 
         controlBox = new LinearLayout(this) { Orientation = Orientation.Vertical, Visibility = ViewStates.Gone };
-        modeRow = Row();
-        controlBox.AddView(modeRow);
-        surfaceBox = new FrameLayout(this);
+        modeRow = Ui.Row(this);
+        modeRow.Background = Ui.Shape(this, Ui.Surface, 14);
+        modeRow.SetPadding(Ui.Dp(this, 4), Ui.Dp(this, 4), Ui.Dp(this, 4), Ui.Dp(this, 4));
+        controlBox.AddView(modeRow, Ui.Full(this, 4, 8));
+        surfaceBox = new FrameLayout(this) { Background = Ui.Shape(this, Ui.Bg, 18), ClipToOutline = true };
         controlBox.AddView(surfaceBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
+        hint = Ui.Text(this, "", 13, Ui.Muted);
+        hint.Gravity = GravityFlags.CenterHorizontal;
+        controlBox.AddView(hint, Ui.Full(this, 4, 8));
 
-        View K(int icon, string label, RemoteKey key) => Ui.Key(this, icon, label, () => Send(r => r.KeyAsync(key)));
-        var keys1 = Row();
-        keys1.AddView(K(Resource.Drawable.ic_key_back, "Back", RemoteKey.Back), Ui.KeyLayout(this));
-        keys1.AddView(K(Resource.Drawable.ic_key_home, "Home", RemoteKey.Home), Ui.KeyLayout(this));
-        keys1.AddView(K(Resource.Drawable.ic_key_menu, "Menu", RemoteKey.Menu), Ui.KeyLayout(this));
-        keys1.AddView(K(Resource.Drawable.ic_key_play_pause, "Play or pause", RemoteKey.PlayPause), Ui.KeyLayout(this));
-        controlBox.AddView(keys1);
-        var keys2 = Row();
-        keys2.AddView(K(Resource.Drawable.ic_key_vol_down, "Volume down", RemoteKey.VolumeDown), Ui.KeyLayout(this));
-        keys2.AddView(K(Resource.Drawable.ic_key_mute, "Mute", RemoteKey.Mute), Ui.KeyLayout(this));
-        keys2.AddView(K(Resource.Drawable.ic_key_vol_up, "Volume up", RemoteKey.VolumeUp), Ui.KeyLayout(this));
-        keys2.AddView(Ui.Key(this, Resource.Drawable.ic_key_power, "Power", ConfirmPower, Ui.PowerRed), Ui.KeyLayout(this));
-        controlBox.AddView(keys2);
+        var keys = Ui.Row(this);
+        keys.Background = Ui.Shape(this, Ui.Surface, 32);
+        keys.SetPadding(Ui.Dp(this, 6), Ui.Dp(this, 6), Ui.Dp(this, 6), Ui.Dp(this, 6));
+        void Spread(LinearLayout row, View v, bool last)
+        {
+            row.AddView(v);
+            if (!last) row.AddView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        }
+        Spread(keys, Pill(Resource.Drawable.ic_key_back, "Back", () => Key(RemoteKey.Back), 74, 52, Ui.KeyFace, Ui.Fg), false);
+        Spread(keys, Pill(Resource.Drawable.ic_key_home, "Home", () => Key(RemoteKey.Home), 74, 52, Ui.KeyFace, Ui.Fg), false);
+        Spread(keys, Pill(Resource.Drawable.ic_key_menu, "Menu", () => Key(RemoteKey.Menu), 74, 52, Ui.KeyFace, Ui.Fg), false);
+        Spread(keys, Pill(Resource.Drawable.ic_key_play_pause, "Play or pause", () => Key(RemoteKey.PlayPause), 74, 52, Ui.KeyFace, Ui.Fg), true);
+        controlBox.AddView(keys, Ui.Full(this, 0, 10));
 
-        var typeRow = Row();
-        typeRow.SetGravity(GravityFlags.CenterVertical);
+        var volume = Ui.Row(this);
+        volume.SetGravity(GravityFlags.CenterVertical);
+        volume.Background = Ui.Shape(this, Ui.Surface, 30, Ui.KeyEdge);
+        volume.SetPadding(Ui.Dp(this, 6), Ui.Dp(this, 5), Ui.Dp(this, 6), Ui.Dp(this, 5));
+        Spread(volume, Pill(Resource.Drawable.ic_minus, "Volume down", () => Key(RemoteKey.VolumeDown), 96, 48, Color.Transparent, Ui.Fg), false);
+        Spread(volume, Pill(Resource.Drawable.ic_key_mute, "Mute", () => Key(RemoteKey.Mute), 48, 48, Ui.KeyFace, Ui.Fg), false);
+        Spread(volume, Pill(Resource.Drawable.ic_plus, "Volume up", () => Key(RemoteKey.VolumeUp), 96, 48, Color.Transparent, Ui.Fg), true);
+        controlBox.AddView(volume, Ui.Full(this, 0, 10));
+
+        var typeBar = Ui.Row(this);
+        typeBar.SetGravity(GravityFlags.CenterVertical);
+        typeBar.Background = Ui.Shape(this, Ui.Surface, 28, Ui.KeyEdge);
+        typeBar.SetPadding(Ui.Dp(this, 18), Ui.Dp(this, 4), Ui.Dp(this, 4), Ui.Dp(this, 4));
         typed = Ui.Field(this, "Type on the TV");
+        typed.Background = null;
         typed.SetSingleLine(true);
         typed.ImeOptions = Android.Views.InputMethods.ImeAction.Send;
         typed.EditorAction += (_, e) => { SendText(); e.Handled = true; };
-        typeRow.AddView(typed, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-        typeRow.AddView(Ui.Key(this, Resource.Drawable.ic_key_send, "Send text", SendText, Ui.Amber, Ui.OnAmber), Ui.KeyLayout(this, square: true));
-        typeRow.AddView(K(Resource.Drawable.ic_key_backspace, "Delete", RemoteKey.Delete), Ui.KeyLayout(this, square: true));
-        typeRow.AddView(K(Resource.Drawable.ic_key_enter, "Enter", RemoteKey.Enter), Ui.KeyLayout(this, square: true));
-        controlBox.AddView(typeRow);
-        controlBox.AddView(Ui.Secondary(this, "Other TV", () => _ = BackToList()), Ui.Spaced(this));
+        typeBar.AddView(typed, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+        typeBar.AddView(Pill(Resource.Drawable.ic_key_backspace, "Delete", () => Key(RemoteKey.Delete), 44, 44, Color.Transparent, Ui.Muted));
+        typeBar.AddView(Pill(Resource.Drawable.ic_key_enter, "Enter", () => Key(RemoteKey.Enter), 44, 44, Color.Transparent, Ui.Muted));
+        typeBar.AddView(Pill(Resource.Drawable.ic_key_send, "Send text", SendText, 46, 46, Ui.Accent, Ui.OnAccent));
+        controlBox.AddView(typeBar, Ui.Full(this, 0, 0));
         root.AddView(controlBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
 
-        root.SetOnApplyWindowInsetsListener(new Insets());
-        SetContentView(root);
-    }
+        var pairBox = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        pairBox.SetGravity(GravityFlags.Center);
+        var tv = new LinearLayout(this) { Orientation = Orientation.Vertical, Background = Ui.Shape(this, Color.Black, 14, Ui.KeyFace, 6) };
+        tv.SetGravity(GravityFlags.Center);
+        foreach (var line in new[] { Ui.Text(this, "On the TV", 12, Ui.Muted), Ui.Text(this, "A 6-character code", 18, Ui.Fg, bold: true) })
+        {
+            line.Gravity = GravityFlags.CenterHorizontal;
+            tv.AddView(line);
+        }
+        pairBox.AddView(tv, new LinearLayout.LayoutParams(Ui.Dp(this, 240), Ui.Dp(this, 140)) { Gravity = GravityFlags.CenterHorizontal, BottomMargin = Ui.Dp(this, 20) });
+        pairBox.AddView(Ui.Text(this, $"Pair with {option.TvName}", 24, Ui.Fg, bold: true), Ui.Full(this, 0, 6));
+        pairBox.AddView(Ui.Text(this, "Type the code from the TV screen. Pairing happens once; the phone keeps the key.", 15, Ui.Muted), Ui.Full(this, 0, 16));
+        pairBox.AddView(Ui.Text(this, "Code shown on the TV", 13, Ui.Muted, bold: true));
+        code = Ui.Field(this, "");
+        code.SetSingleLine(true);
+        code.InputType = Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextFlagCapCharacters | Android.Text.InputTypes.TextFlagNoSuggestions;
+        code.TextSize = 22;
+        code.LetterSpacing = 0.18f;
+        code.SetTypeface(null, TypefaceStyle.Bold);
+        code.Background = Ui.Shape(this, Ui.Surface, 16, Ui.Accent, 2);
+        code.BackgroundTintList = null;
+        code.SetPadding(Ui.Dp(this, 18), Ui.Dp(this, 12), Ui.Dp(this, 18), Ui.Dp(this, 12));
+        pairBox.AddView(code, Ui.Full(this, 4, 20));
+        pairBox.AddView(Ui.Primary(this, "Pair", () => codeWait?.TrySetResult(code.Text)), Ui.Full(this, 0, 4));
+        var cancel = Ui.Link(this, "Cancel", () => codeWait?.TrySetResult(null));
+        cancel.Gravity = GravityFlags.CenterHorizontal;
+        pairBox.AddView(cancel, Ui.Full(this, 0, 0));
+        pairScroll = new ScrollView(this) { FillViewport = true, Visibility = ViewStates.Gone };
+        pairScroll.AddView(pairBox);
+        root.AddView(pairScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
 
-    async Task BackToList()
-    {
-        await Disconnect();
-        controlBox.Visibility = ViewStates.Gone;
-        pickScroll.Visibility = ViewStates.Visible;
-        title.Text = "Remote control";
+        failBox = new LinearLayout(this) { Orientation = Orientation.Vertical, Visibility = ViewStates.Gone };
+        failBox.SetGravity(GravityFlags.Center);
+        var failIcon = new ImageView(this) { Background = Ui.Shape(this, Ui.Surface, 48) };
+        failIcon.SetImageResource(Resource.Drawable.ic_tv);
+        failIcon.ImageTintList = Android.Content.Res.ColorStateList.ValueOf(Ui.Muted);
+        failIcon.SetScaleType(ImageView.ScaleType.Center);
+        failBox.AddView(failIcon, new LinearLayout.LayoutParams(Ui.Dp(this, 96), Ui.Dp(this, 96)) { Gravity = GravityFlags.CenterHorizontal, BottomMargin = Ui.Dp(this, 16) });
+        failTitle = Ui.Text(this, "", 22, Ui.Fg, bold: true);
+        failTitle.Gravity = GravityFlags.CenterHorizontal;
+        failBox.AddView(failTitle, Ui.Full(this, 0, 6));
+        failText = Ui.Text(this, "", 15, Ui.Muted);
+        failText.Gravity = GravityFlags.CenterHorizontal;
+        failBox.AddView(failText, Ui.Full(this, 0, 24));
+        failBox.AddView(Ui.Primary(this, "Try again", () => _ = Connect(option)), Ui.Full(this, 0, 0));
+        root.AddView(failBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
+
+        root.SetOnApplyWindowInsetsListener(new Ui.Insets(Ui.Dp(this, 16)));
+        SetContentView(root);
     }
 
     public override bool OnKeyDown(Keycode keyCode, KeyEvent? e)
     {
-        // The phone's volume keys turn the TV's volume while a TV is connected.
         if (remote is not null && keyCode is Keycode.VolumeUp or Keycode.VolumeDown)
         {
-            Send(r => r.KeyAsync(keyCode == Keycode.VolumeUp ? RemoteKey.VolumeUp : RemoteKey.VolumeDown));
+            Key(keyCode == Keycode.VolumeUp ? RemoteKey.VolumeUp : RemoteKey.VolumeDown);
             return true;
         }
         return base.OnKeyDown(keyCode, e);
@@ -312,35 +404,16 @@ public sealed class RemoteActivity : Activity
 
     protected override void OnDestroy()
     {
+        codeWait?.TrySetResult(null);
         cts.Cancel();
         _ = Disconnect();
         base.OnDestroy();
     }
 
-    sealed class Insets : Java.Lang.Object, View.IOnApplyWindowInsetsListener
-    {
-        public WindowInsets OnApplyWindowInsets(View v, WindowInsets insets)
-        {
-            var bars = insets.GetInsets(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout() | WindowInsets.Type.Ime());
-            int pad = (int)(16 * v.Resources!.DisplayMetrics!.Density);
-            v.SetPadding(bars.Left + pad, bars.Top + pad, bars.Right + pad, bars.Bottom + pad);
-            return WindowInsets.Consumed!;
-        }
-    }
-
-    LinearLayout Row() => new(this) { Orientation = Orientation.Horizontal };
-    void Toast(string s) => RunOnUiThread(() => Android.Widget.Toast.MakeText(this, s, ToastLength.Short)!.Show());
-
-    View Padded(View v)
-    {
-        var f = new FrameLayout(this);
-        f.SetPadding(Ui.Dp(this, 20), Ui.Dp(this, 8), Ui.Dp(this, 20), 0);
-        f.AddView(v);
-        return f;
-    }
+    void Toast(string s) => Ui.Toast(this, s);
 }
 
-/// <summary>Pairing keys and tokens in app-private preferences (excluded from backups).</summary>
+// Excluded from backups.
 internal sealed class PrefsStore(Context ctx) : ISecretStore
 {
     readonly ISharedPreferences p = ctx.GetSharedPreferences("remote", FileCreationMode.Private)!;

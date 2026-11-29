@@ -3,12 +3,10 @@ using Android.Content;
 
 namespace Soapcast.App;
 
-/// <summary>Local preferences (never backed up): sources, last subtitle language, audio passthrough, saved Kodi TVs.</summary>
 internal sealed class Settings(Context ctx)
 {
     readonly ISharedPreferences p = ctx.GetSharedPreferences("soapcast", FileCreationMode.Private)!;
 
-    /// <summary>The subtitle language picked last time, offered first when a new video has it.</summary>
     public string? LastLanguage
     {
         get => p.GetString("lastLanguage", null);
@@ -21,7 +19,7 @@ internal sealed class Settings(Context ctx)
         set => p.Edit()!.PutString("sources", value.ToJson())!.Apply();
     }
 
-    /// <summary>Send AC3/E-AC3 untouched (only for TVs on an AV receiver or soundbar that decodes Dolby).</summary>
+    // Send AC3/E-AC3 untouched (only for TVs on an AV receiver or soundbar that decodes Dolby).
     public bool AudioPassthrough
     {
         get => p.GetBoolean("passthrough", false);
@@ -35,7 +33,7 @@ internal sealed class Settings(Context ctx)
             var json = p.GetString("kodi", null);
             if (string.IsNullOrEmpty(json)) return [];
             try { return JsonSerializer.Deserialize(json, SoapcastJson.Default.ListKodiHost) ?? []; }
-            catch (JsonException) { return []; }
+            catch (JsonException e) { Soapcast.Log.W($"saved Kodi hosts unreadable, ignored: {e.Message}"); return []; }
         }
         set => p.Edit()!.PutString("kodi", JsonSerializer.Serialize(value, SoapcastJson.Default.ListKodiHost))!.Apply();
     }
@@ -46,8 +44,7 @@ internal sealed class Settings(Context ctx)
         set => p.Edit()!.PutString("lastTarget", value)!.Apply();
     }
 
-    /// <summary>Imports <c>sources.json</c> from the app's external files folder when it changed since the last import,
-    /// so sources can be set up by copying one file to the phone.</summary>
+    // Lets sources be set up by copying one file to the phone.
     public void ImportSourcesFile(Context c)
     {
         var dir = c.GetExternalFilesDir(null);

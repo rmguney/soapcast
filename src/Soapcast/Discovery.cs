@@ -5,9 +5,25 @@ using Zeroconf;
 
 namespace Soapcast.App;
 
-/// <summary>Finds TVs on the Wi-Fi: Google Cast and Kodi over mDNS (no Play Services), DLNA renderers and Roku over SSDP.</summary>
+// Google Cast over mDNS (no Play Services).
 internal static class Discovery
 {
+    static Task<List<ITarget>>? search;
+    static DateTime searchAt;
+
+    // Home and the cast sheet share one search, even one still running; a TV found a minute ago is still there.
+    // Called on the main thread only.
+    public static Task<List<ITarget>> CachedAsync(Context ctx, bool refresh, CancellationToken ct)
+    {
+        if (refresh || search is null || search.IsFaulted || DateTime.UtcNow - searchAt > TimeSpan.FromMinutes(2))
+        {
+            var app = ctx.ApplicationContext!;
+            searchAt = DateTime.UtcNow;
+            search = FindAsync(app, new Settings(app).KodiHosts, CancellationToken.None);
+        }
+        return search.WaitAsync(ct);
+    }
+
     public static async Task<List<ITarget>> FindAsync(Context ctx, IEnumerable<KodiHost> savedKodi, CancellationToken ct)
     {
         var mlock = Net.Multicast(ctx);

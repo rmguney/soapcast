@@ -5,7 +5,6 @@ namespace Soapcast;
 
 internal sealed record HttpHead(string Method, string Path, Dictionary<string, string> Headers);
 
-/// <summary>The few bits of HTTP/1.1 the relay and the local file server need (one request per connection).</summary>
 internal static class HttpWire
 {
     public static async Task<HttpHead?> ReadAsync(NetworkStream ns, CancellationToken ct)
@@ -32,7 +31,7 @@ internal static class HttpWire
         return null;
     }
 
-    /// <summary>Writes a response head. Every response carries the CORS headers Google Cast receivers require.</summary>
+    // Every response carries the CORS headers Google Cast receivers require.
     public static async Task WriteAsync(NetworkStream ns, int code, string reason, string? type, long? length, string? extra = null)
     {
         var sb = new StringBuilder($"HTTP/1.1 {code} {reason}\r\n");
@@ -50,8 +49,7 @@ internal static class HttpWire
 
     public static Task NotFound(NetworkStream ns) => WriteAsync(ns, 404, "Not Found", "text/plain", 0);
 
-    /// <summary>A single "bytes=a-b", "bytes=a-" or "bytes=-n" range against a known length; null when absent or
-    /// unsatisfiable.</summary>
+    // Null when absent or unsatisfiable.
     public static (long From, long To)? ParseRange(string? header, long length)
     {
         if (header is null || !header.StartsWith("bytes=", StringComparison.OrdinalIgnoreCase) || length <= 0) return null;

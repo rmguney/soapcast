@@ -4,9 +4,8 @@ using System.Text.RegularExpressions;
 
 namespace Soapcast.Remote;
 
-/// <summary>Full control of an Android-based TV or box with network debugging turned on: the live screen (the system's
-/// own <c>screenrecord</c> streaming raw H.264), taps, swipes, keys and text (the system's <c>input</c> command).
-/// ADB grants complete control of the TV, so the phone's key stays in app-private storage.</summary>
+/// <summary>Needs network debugging turned on. ADB grants complete control of the TV, so the phone's key stays in
+/// app-private storage.</summary>
 public sealed partial class AdbRemote(string name, string address, ISecretStore store, int port = 5555) : IScreenRemote
 {
     AdbClient? adb;
@@ -45,7 +44,7 @@ public sealed partial class AdbRemote(string name, string address, ISecretStore 
             ScreenSize = (int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value));
         }
         shell = await adb.OpenAsync("shell:", ct);
-        _ = Task.Run(() => shell.CopyToAsync(Stream.Null));
+        Task.Run(() => shell.CopyToAsync(Stream.Null)).Forget("adb shell");
         await StopScreenAsync(ct);
     }
 

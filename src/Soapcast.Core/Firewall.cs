@@ -1,8 +1,7 @@
 namespace Soapcast;
 
-/// <summary>Root shell scripts that keep the relay port to the phone itself plus the one TV of the current session.
-/// Own chain <c>soapcast</c>, jumped to first from INPUT; IPv6 is closed entirely for the port (TVs are reached on
-/// IPv4). Removing the chain leaves the port closed only by the app not listening.</summary>
+/// <summary>IPv6 is closed entirely for the port since TVs are reached on IPv4. After Remove the port is closed
+/// only by the app not listening.</summary>
 public static class Firewall
 {
     public const string Chain = "soapcast";

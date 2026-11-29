@@ -6,7 +6,6 @@ namespace Soapcast;
 
 public sealed record SsdpHit(Uri Location);
 
-/// <summary>Minimal SSDP (UPnP discovery) client: multicast M-SEARCH, unicast answers.</summary>
 public static class Ssdp
 {
     static readonly IPEndPoint Group = new(IPAddress.Parse("239.255.255.250"), 1900);

@@ -8,9 +8,9 @@ using System.Threading.Channels;
 
 namespace Soapcast.Remote;
 
-/// <summary>A minimal client for the ADB wire protocol over TCP (a device with network debugging on port 5555; the
-/// TLS-paired "wireless debugging" of newer phones is a different protocol and not supported). Message format and
-/// authentication follow AOSP's adb and the open-source AdbLib client.</summary>
+/// <summary>ADB over TCP (network debugging on port 5555); the TLS-paired "wireless debugging" of newer phones is a
+/// different protocol and not supported. Message format and authentication follow AOSP's adb and the open-source
+/// AdbLib client.</summary>
 public sealed class AdbClient : IAsyncDisposable
 {
     public const uint Cnxn = 0x4e584e43, Auth = 0x48545541, Open = 0x4e45504f, Okay = 0x59414b4f, Clse = 0x45534c43, Wrte = 0x45545257;
@@ -30,8 +30,8 @@ public sealed class AdbClient : IAsyncDisposable
 
     AdbClient(TcpClient tcp) { this.tcp = tcp; ns = tcp.GetStream(); }
 
-    /// <summary>Connects and authenticates. A key the device doesn't know yet makes it show an "allow debugging?"
-    /// prompt; this waits up to <paramref name="promptWait"/> for the user to accept it.</summary>
+    /// <summary>A key the device doesn't know yet makes it show an "allow debugging?" prompt; this waits up to
+    /// <paramref name="promptWait"/> for the user to accept it.</summary>
     public static async Task<AdbClient> ConnectAsync(string host, int port, RSA key, TimeSpan promptWait, CancellationToken ct = default)
     {
         var tcp = new TcpClient { NoDelay = true };
@@ -184,7 +184,6 @@ public sealed class AdbClient : IAsyncDisposable
         streams.Clear();
     }
 
-    /// <summary>Opens a service stream such as <c>shell:</c> or <c>exec:cmd</c>.</summary>
     public async Task<AdbStream> OpenAsync(string destination, CancellationToken ct = default)
     {
         var id = Interlocked.Increment(ref nextLocalId);
@@ -216,12 +215,11 @@ public sealed class AdbClient : IAsyncDisposable
     {
         cts.Cancel();
         tcp.Dispose();
-        if (reader is not null) { try { await reader; } catch { } }
+        if (reader is not null) { try { await reader; } catch (Exception e) { Log.Caught("adb close", e); } }
     }
 }
 
-/// <summary>One ADB service stream as a .NET stream. Writes wait for the device's OKAY before the next one, as the
-/// protocol's flow control requires.</summary>
+/// <summary>Writes wait for the device's OKAY before the next one, as the protocol's flow control requires.</summary>
 public sealed class AdbStream : Stream
 {
     readonly AdbClient client;
@@ -295,7 +293,7 @@ public sealed class AdbStream : Stream
 
     public override async ValueTask DisposeAsync()
     {
-        if (!closed) { closed = true; try { await client.CloseAsync(this); } catch { } }
+        if (!closed) { closed = true; try { await client.CloseAsync(this); } catch (Exception e) { Log.Caught("adb stream close", e); } }
         incoming.Writer.TryComplete();
         await base.DisposeAsync();
     }

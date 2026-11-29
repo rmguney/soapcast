@@ -1,12 +1,18 @@
 namespace Soapcast.Remote;
 
-/// <summary>Roku's External Control Protocol: <c>POST /keypress/{key}</c>, and text as one <c>Lit_</c> key per
-/// character.</summary>
+/// <summary>Roku's External Control Protocol (ECP).</summary>
 public sealed class RokuRemote(RokuDevice device, HttpClient http) : IRemote
 {
     public string Name => device.Name;
 
-    public Task ConnectAsync(CancellationToken ct = default) => Task.CompletedTask;
+    // ECP itself is stateless; asking for the device info shows whether a Roku is really there.
+    public async Task ConnectAsync(CancellationToken ct = default)
+    {
+        using var one = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        one.CancelAfter(TimeSpan.FromSeconds(5));
+        using var resp = await http.GetAsync(new Uri($"http://{device.Address}:{device.Port}/query/device-info"), one.Token);
+        if (!resp.IsSuccessStatusCode) throw new InvalidOperationException($"{device.Name} didn't answer as a Roku (HTTP {(int)resp.StatusCode})");
+    }
 
     static string Key(RemoteKey k) => k switch
     {
@@ -31,13 +37,13 @@ public sealed class RokuRemote(RokuDevice device, HttpClient http) : IRemote
     public Task TextAsync(string text, CancellationToken ct = default) =>
         TypeByKeys.SendAsync(text, async c => { await Press("Lit_" + Literal(c), ct); return true; });
 
-    /// <summary>Form-style encoding (space as +), as the reference ECP clients send characters.</summary>
+    // Form-style encoding (space as +), as the reference ECP clients send characters.
     internal static string Literal(char c) => c == ' ' ? "+" : Uri.EscapeDataString(c.ToString());
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
-/// <summary>Kodi's JSON-RPC Input and Application methods, over the same web server used for playback.</summary>
+/// <summary>Kodi JSON-RPC over the same web server used for playback.</summary>
 public sealed class KodiRemote(KodiHost host, HttpClient http) : IRemote
 {
     readonly KodiTarget rpc = new(host, http);

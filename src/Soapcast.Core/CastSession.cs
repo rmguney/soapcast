@@ -3,29 +3,28 @@ using System.Net.Sockets;
 
 namespace Soapcast;
 
-/// <summary>libVLC as seen by the session: probe a source and run a stream-out chain (implemented by the app).</summary>
 public interface IVlcEngine
 {
     Task<(IReadOnlyList<SourceTrack> Tracks, TimeSpan? Duration)> ProbeAsync(Uri source, IReadOnlyList<string> options, CancellationToken ct);
     void StartStreamOut(Uri source, IReadOnlyList<string> options, string soutChain, TimeSpan startAt);
-    /// <summary>Stops the stream-out and waits until libVLC has released its port.</summary>
+    /// <summary>Waits until libVLC has released its port.</summary>
     Task StopStreamOutAsync();
-    /// <summary>True once the current stream-out reported an error (reset by StartStreamOut).</summary>
+    /// <summary>Reset by StartStreamOut.</summary>
     bool Failed { get; }
 }
 
-/// <summary>Runs a shell script as root; false when root isn't available or the script failed.</summary>
+/// <summary>False when root isn't available or the script failed.</summary>
 public interface IRootShell
 {
     Task<bool> RunAsync(string script);
 }
 
-/// <summary>One handed-over video: finds the title and subtitles, then plays it on a target through the relay
-/// (directly, or through a libVLC remux), and keeps the relay port firewalled to that target.</summary>
 public sealed class CastSession(HttpClient http, IVlcEngine vlc, IRootShell? root, IPAddress? lanAddress,
-    int relayPort = 39380, int vlcPort = 39381) : IAsyncDisposable
+    int relayPort = CastSession.DefaultRelayPort, int vlcPort = 39381) : IAsyncDisposable
 {
-    /// <summary>The phone's Wi-Fi address, which TVs reach the relay on. Null until there is Wi-Fi.</summary>
+    public const int DefaultRelayPort = 39380;
+
+    /// <summary>The Wi-Fi address TVs reach the relay on; null until there is Wi-Fi.</summary>
     public IPAddress? LanAddress { get; set; } = lanAddress;
     public MediaSource? Source { get; private set; }
     public StreamFacts? Facts { get; private set; }
@@ -36,12 +35,14 @@ public sealed class CastSession(HttpClient http, IVlcEngine vlc, IRootShell? roo
     public IReadOnlyList<SourceTrack> Tracks { get; private set; } = [];
     public TimeSpan? Duration { get; private set; }
     public MediaPlan? Plan { get; private set; }
+    // Tests replace it to skip the minute-long DLNA wait.
+    internal TimeProvider Clock { get; init; } = TimeProvider.System;
     public ITarget? Target { get; private set; }
     /// <summary>Where the current (live) stream started in the source; 0 for direct playback.</summary>
     public TimeSpan StreamStart { get; private set; }
     public bool FirewallApplied { get; private set; }
     public SourceConfig Sources { get; set; } = SourceConfig.Empty;
-    /// <summary>Reads subtitle files the sending app handed over as local (content:// or file://) URIs.</summary>
+    /// <summary>For subtitles handed over as content:// or file:// URIs.</summary>
     public Func<Uri, CancellationToken, Task<byte[]>>? ReadLocal { get; set; }
     /// <summary>Released with the session, such as the loopback server of a local file.</summary>
     public IAsyncDisposable? Owned { get; set; }
@@ -75,7 +76,6 @@ public sealed class CastSession(HttpClient http, IVlcEngine vlc, IRootShell? roo
         Log.I($"tracks: {string.Join(", ", Tracks.Select(t => $"{t.Kind}:{t.Codec}{(t.Channels > 0 ? $"/{t.Channels}ch" : "")}"))}");
     }
 
-    /// <summary>Subtitles the sending app handed over; listed before the ones found online.</summary>
     public void SetProvidedSubtitles(IEnumerable<SubtitleOption> subs)
     {
         var old = provided;
@@ -140,8 +140,9 @@ public sealed class CastSession(HttpClient http, IVlcEngine vlc, IRootShell? roo
             relay.Start();
         }
         relay.Rotate();
+        relay.Client = IPAddress.TryParse(target.Address, out var tv) ? tv.MapToIPv4() : null;
         FirewallApplied = root is not null && await root.RunAsync(Firewall.Lock(relayPort, target.Address));
-        if (!FirewallApplied) Log.W($"no root: relay port {relayPort} is open to the whole network during the session");
+        if (!FirewallApplied) Log.I($"no root, so no firewall rule: the relay serves only {target.Address}");
 
         Fallbacks = 0;
         while (true)
@@ -168,6 +169,9 @@ public sealed class CastSession(HttpClient http, IVlcEngine vlc, IRootShell? roo
 
     public int Fallbacks { get; private set; }
 
+    /// <summary>Handing back 0 when nothing played would reset the sending app's resume point.</summary>
+    public static TimeSpan ResumePoint(TimeSpan played, TimeSpan given) => played > TimeSpan.Zero ? played : given;
+
     public static TargetKind KindOf(ITarget t) => t switch
     {
         KodiTarget => TargetKind.Kodi,
@@ -183,23 +187,22 @@ public sealed class CastSession(HttpClient http, IVlcEngine vlc, IRootShell? roo
         _ => $"Transcode H.264 {p.Mux}",
     };
 
-    /// <summary>Watches the first seconds after loading. Null = playing or still buffering; otherwise why the TV
-    /// rejected it.</summary>
+    // Null when playing or still buffering; otherwise why the TV rejected it.
     async Task<string?> WatchStartAsync(TargetKind kind, CancellationToken ct)
     {
-        var start = DateTime.UtcNow;
+        var start = Clock.GetUtcNow();
         var idleLimit = kind == TargetKind.Dlna ? TimeSpan.FromSeconds(60) : TimeSpan.FromSeconds(12);
         var total = kind == TargetKind.Dlna ? TimeSpan.FromSeconds(75) : TimeSpan.FromSeconds(45);
-        while (DateTime.UtcNow - start < total)
+        while (Clock.GetUtcNow() - start < total)
         {
-            await Task.Delay(1500, ct);
+            await Task.Delay(TimeSpan.FromMilliseconds(1500), Clock, ct);
             var s = await Target!.StatusAsync();
             switch (s?.State)
             {
                 case "Playing" or "Paused": return null;
                 case "Error": return "the TV reported a playback error";
                 // DLNA TVs can hold the first load behind an on-screen "allow this device?" prompt.
-                case "Idle" or "Finished" when DateTime.UtcNow - start > idleLimit:
+                case "Idle" or "Finished" when Clock.GetUtcNow() - start > idleLimit:
                     return "the TV stopped right after loading";
             }
         }
@@ -269,7 +272,7 @@ public sealed class CastSession(HttpClient http, IVlcEngine vlc, IRootShell? roo
     public async Task SeekAsync(TimeSpan to, CancellationToken ct = default)
     {
         if (Target is null || Plan is null) return;
-        if (Plan.UsesVlc) await PlayFromAsync(to, ct); // a live remux can't seek: restart it at the new position
+        if (Plan.UsesVlc) await PlayFromAsync(to, ct); // a live remux can't seek
         else await Target.SeekAsync(to);
     }
 
@@ -278,11 +281,13 @@ public sealed class CastSession(HttpClient http, IVlcEngine vlc, IRootShell? roo
 
     public async Task StopAsync()
     {
-        if (Target is not null)
+        if (Target is { } t)
         {
-            await Target.StopAsync();
-            await Target.DisposeAsync();
             Target = null;
+            // An unreachable TV must not keep the stream-out, relay and firewall rule alive.
+            try { await t.StopAsync(); }
+            catch (Exception e) { Log.Caught($"{t.Name}: stop", e); }
+            finally { await t.DisposeAsync(); }
         }
         await vlc.StopStreamOutAsync();
         if (relay is not null) { await relay.DisposeAsync(); relay = null; }

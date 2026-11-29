@@ -22,18 +22,17 @@ public sealed record TargetStatus(string State, TimeSpan Position, TimeSpan? Dur
 public interface ITarget : IAsyncDisposable
 {
     string Name { get; }
-    /// <summary>IPv4 address the TV pulls from (for the firewall rule).</summary>
+    /// <summary>IPv4, for the firewall rule.</summary>
     string Address { get; }
     Task PlayAsync(PlayRequest r, CancellationToken ct = default);
     Task PauseAsync();
     Task ResumeAsync();
-    /// <summary>Native seek; only used when the stream is the original file (not a live remux).</summary>
+    /// <summary>Only called for the original file, never a live remux.</summary>
     Task SeekAsync(TimeSpan to);
     Task StopAsync();
     Task<TargetStatus?> StatusAsync();
 }
 
-/// <summary>Google Cast TV or dongle, driven over CastV2 by SharpCaster with the Default Media Receiver.</summary>
 public sealed class ChromecastTarget(ChromecastReceiver receiver) : ITarget
 {
     const string DefaultMediaReceiver = "CC1AD845";
@@ -42,12 +41,11 @@ public sealed class ChromecastTarget(ChromecastReceiver receiver) : ITarget
     public string Name => receiver.Name;
     public string Address => receiver.DeviceUri.Host;
 
-    /// <summary>Connects (or reconnects after a dropped connection) and joins the Default Media Receiver session if it
-    /// is already running, so controls keep working after Wi-Fi hiccups.</summary>
+    // Reconnects and rejoins a running receiver session so controls survive Wi-Fi hiccups.
     async Task<ChromecastClient> Client(bool launch = false)
     {
         if (client is not null && !dropped) return client;
-        if (client is not null) { try { await client.DisconnectAsync(); } catch { } }
+        if (client is not null) { try { await client.DisconnectAsync(); } catch (Exception e) { Log.Caught("cast disconnect", e); } }
         var c = new ChromecastClient();
         c.Disconnected += (_, _) => { dropped = true; Log.W($"cast: connection to {Name} dropped"); };
         await c.ConnectChromecast(receiver);
@@ -117,13 +115,12 @@ public sealed class ChromecastTarget(ChromecastReceiver receiver) : ITarget
     public async ValueTask DisposeAsync()
     {
         if (client is null) return;
-        try { await client.DisconnectAsync(); } catch { }
+        try { await client.DisconnectAsync(); } catch (Exception e) { Log.Caught("cast disconnect", e); }
         client = null;
     }
 }
 
-/// <summary>Kodi (TV-side player, any Android TV or box it can be installed on), driven over JSON-RPC on its web
-/// server. Kodi 20+ for <c>Player.AddSubtitle</c>.</summary>
+/// <summary><c>Player.AddSubtitle</c> needs Kodi 20+.</summary>
 public sealed class KodiTarget : ITarget
 {
     readonly HttpClient http;
@@ -224,5 +221,4 @@ public sealed class KodiTarget : ITarget
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
-/// <summary>A Kodi TV the user added (or that was found by Zeroconf). Kodi's defaults: port 8080, user "kodi".</summary>
 public sealed record KodiHost(string Name, string Address, int Port = 8080, string User = "kodi", string Password = "");

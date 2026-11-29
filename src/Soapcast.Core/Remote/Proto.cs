@@ -2,7 +2,6 @@ using System.Text;
 
 namespace Soapcast.Remote;
 
-/// <summary>Just enough protobuf (varints and length-delimited fields) for the Android TV remote messages.</summary>
 internal sealed class ProtoWriter
 {
     readonly MemoryStream ms = new();
@@ -32,7 +31,7 @@ internal sealed class ProtoWriter
     public ProtoWriter Msg(int field, ProtoWriter inner) => Bytes(field, inner.ToArray());
     public byte[] ToArray() => ms.ToArray();
 
-    /// <summary>The message with its varint length in front, as both remote ports frame them.</summary>
+    // The message with its varint length in front, as both remote ports frame them.
     public byte[] Framed()
     {
         var body = ToArray();
@@ -43,7 +42,6 @@ internal sealed class ProtoWriter
     }
 }
 
-/// <summary>Reads the top-level fields of a protobuf message: varints as numbers, length-delimited fields as bytes.</summary>
 internal static class ProtoReader
 {
     public static ulong ReadVarint(ReadOnlySpan<byte> b, ref int i)

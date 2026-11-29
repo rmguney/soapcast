@@ -5,9 +5,6 @@ using System.Text;
 
 namespace Soapcast;
 
-/// <summary>The one port a TV talks to. Serves the video (proxied from the source, or from libVLC's loopback output,
-/// with byte ranges) and the chosen subtitle (WebVTT and SRT). Every path carries a random per-session token, and the
-/// app firewalls the port to the chosen TV when it has root.</summary>
 public sealed class Relay : IAsyncDisposable
 {
     readonly TcpListener listener;
@@ -19,16 +16,18 @@ public sealed class Relay : IAsyncDisposable
     public int Port { get; }
     public string Token { get; private set; } = NewToken();
 
-    /// <summary>Where /v is proxied from. Null = 404.</summary>
+    /// <summary>Null serves 404.</summary>
     public Uri? Upstream { get; set; }
-    /// <summary>Headers the sending app asked for, sent with every upstream request.</summary>
     public IReadOnlyDictionary<string, string>? UpstreamHeaders { get; set; }
-    /// <summary>Content-Type to send for /v (sources don't always send a useful one).</summary>
+    /// <summary>Sources don't always send a useful one.</summary>
     public string ContentType { get; set; } = "video/mp4";
-    /// <summary>True while /v is a live libVLC remux (no byte ranges, no seeking).</summary>
+    /// <summary>A live libVLC remux: no byte ranges, no seeking.</summary>
     public bool Live { get; set; }
     public string? Vtt { get; set; }
     public string? Srt { get; set; }
+    // Without root there is no firewall rule, so this (with the token) is what keeps other LAN devices out.
+    public IPAddress? Client { get; set; }
+    IPAddress? refused;
 
     public Relay(IPAddress address, int port, HttpClient http)
     {
@@ -42,7 +41,7 @@ public sealed class Relay : IAsyncDisposable
     public Uri VttUrl => new($"http://{Address}:{Port}/{Token}/s.vtt");
     public Uri SrtUrl => new($"http://{Address}:{Port}/{Token}/s.srt");
 
-    /// <summary>New token for a new session, so a TV from an earlier session can't keep pulling.</summary>
+    /// <summary>So a TV from an earlier session can't keep pulling.</summary>
     public void Rotate() => Token = NewToken();
 
     static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
@@ -62,7 +61,7 @@ public sealed class Relay : IAsyncDisposable
             try { c = await listener.AcceptTcpClientAsync(cts.Token); }
             catch (OperationCanceledException) { break; }
             catch (Exception e) { Log.W($"relay accept: {e.Message}"); continue; }
-            _ = Task.Run(() => Handle(c));
+            Task.Run(() => Handle(c)).Forget("relay");
         }
     }
 
@@ -70,12 +69,18 @@ public sealed class Relay : IAsyncDisposable
     {
         using var _ = client;
         client.NoDelay = true;
+        var remote = (client.Client.RemoteEndPoint as IPEndPoint)?.Address?.MapToIPv4();
+        if (Client is { } allowed && !allowed.Equals(remote))
+        {
+            if (!Equals(refused, remote)) Log.W($"relay: refused {remote} (only {allowed} is served)");
+            refused = remote;
+            return;
+        }
         var ns = client.GetStream();
         try
         {
             var head = await HttpWire.ReadAsync(ns, cts.Token);
             if (head is null) return;
-            var remote = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
             Log.I($"relay {remote} {head.Method} {head.Path.Replace(Token, "…")} {head.Headers.GetValueOrDefault("range")}");
 
             if (head.Method == "OPTIONS") { await HttpWire.WriteAsync(ns, 204, "No Content", null, 0); return; }
@@ -129,7 +134,7 @@ public sealed class Relay : IAsyncDisposable
     {
         cts.Cancel();
         listener.Stop();
-        if (loop is not null) { try { await loop; } catch { } }
+        if (loop is not null) { try { await loop; } catch (Exception e) { Log.Caught("relay stop", e); } }
         cts.Dispose();
     }
 }

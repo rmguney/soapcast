@@ -1,15 +1,13 @@
 using Android.Content.PM;
 using Android.OS;
 using Android.Views;
-using LibVLCSharp.Platforms.Android;
 using LibVLCSharp.Shared;
 using VideoView = LibVLCSharp.Platforms.Android.VideoView;
 using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
 
 namespace Soapcast.App;
 
-/// <summary>Full-screen libVLC player on the phone, with the chosen subtitle. Used for "Play on this phone" and for
-/// Miracast (the system mirrors this screen to the TV). Tap: pause/resume. Back: returns the position.</summary>
+// Also the Miracast player: the system mirrors this screen to the TV.
 [Activity(Exported = false, Theme = "@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen",
     ScreenOrientation = ScreenOrientation.SensorLandscape,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout)]
@@ -23,6 +21,7 @@ public sealed class PlayerActivity : Activity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+        App.Init(this);
         Window!.AddFlags(WindowManagerFlags.KeepScreenOn);
         var frame = new FrameLayout(this);
         video = new VideoView(this);
@@ -90,7 +89,7 @@ public sealed class PlayerActivity : Activity
         var p = player;
         player = null;
         if (video is not null) video.MediaPlayer = null;
-        if (p is not null) Task.Run(() => { p.Stop(); p.Dispose(); });
+        if (p is not null) Task.Run(() => { p.Stop(); p.Dispose(); }).Forget("player release");
         base.OnDestroy();
     }
 }

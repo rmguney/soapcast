@@ -5,10 +5,9 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Soapcast;
 
-/// <summary>Serves one local file (a phone file or a document another app shared) on loopback, with byte ranges, so
-/// the rest of the pipeline (probe, relay, libVLC) treats it like any HTTP video. Reads are positional, so the
-/// parallel range requests TVs make don't share a file position. The handle stays open for the whole session, because
-/// a shared document's read grant can end when the sending app's screen closes.</summary>
+/// <summary>Lets the probe, relay and libVLC treat a local file like any HTTP video. Reads are positional because TVs
+/// make parallel range requests. The handle stays open for the whole session: a shared document's read grant can end
+/// when the sending app's screen closes.</summary>
 public sealed class LocalFileServer : IAsyncDisposable
 {
     readonly SafeFileHandle file;
@@ -40,7 +39,7 @@ public sealed class LocalFileServer : IAsyncDisposable
             try { c = await listener.AcceptTcpClientAsync(cts.Token); }
             catch (OperationCanceledException) { break; }
             catch (Exception e) { Log.W($"local file accept: {e.Message}"); continue; }
-            _ = Task.Run(() => Handle(c));
+            Task.Run(() => Handle(c)).Forget("file server");
         }
     }
 
@@ -76,7 +75,7 @@ public sealed class LocalFileServer : IAsyncDisposable
     {
         cts.Cancel();
         listener.Stop();
-        if (loop is not null) { try { await loop; } catch { } }
+        if (loop is not null) { try { await loop; } catch (Exception e) { Log.Caught("file server stop", e); } }
         file.Dispose();
         cts.Dispose();
     }

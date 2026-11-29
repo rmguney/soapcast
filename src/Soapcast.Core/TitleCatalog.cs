@@ -2,15 +2,14 @@ using System.Text.Json;
 
 namespace Soapcast;
 
-/// <summary>A title id as the catalog and subtitle sources share it: <c>abc123</c> for a movie, <c>abc123:2:3</c>
-/// for an episode.</summary>
+/// <summary>The catalog and subtitle sources share ids: <c>abc123</c> for a movie, <c>abc123:2:3</c> for an episode.</summary>
 public sealed record TitleId(string Type, string Id, string Name, int? Year)
 {
     public override string ToString() => Year is null ? $"{Name} ({Id})" : $"{Name} ({Year}) ({Id})";
 }
 
-/// <summary>Title search against a catalog that answers <paramref name="searchUrl"/> (with <c>{type}</c> = movie or
-/// series and <c>{query}</c> filled in) with <c>{"metas":[{"id","name","year"}]}</c>.</summary>
+/// <summary>The catalog answers <paramref name="searchUrl"/> (<c>{type}</c> = movie or series, <c>{query}</c> filled
+/// in) with <c>{"metas":[{"id","name","year"}]}</c>.</summary>
 public sealed class TitleCatalog(HttpClient http, string searchUrl)
 {
     public async Task<TitleId?> ResolveAsync(NameGuess r, CancellationToken ct = default)
@@ -61,8 +60,6 @@ public sealed class TitleCatalog(HttpClient http, string searchUrl)
         return null;
     }
 
-    /// <summary>Prefers an exact name match with the right year, then the right year, then the exact name, then the
-    /// catalog's own order.</summary>
     internal static TitleId Pick(List<TitleId> hits, NameGuess r)
     {
         static string Norm(string s) => new(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());

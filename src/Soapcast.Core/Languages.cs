@@ -1,7 +1,7 @@
 namespace Soapcast;
 
-/// <summary>Language codes as subtitle sources send them, normalised to ISO 639-2/T ("deu", not "ger" or "de").
-/// Self-contained tables: the Android release build runs with invariant globalization.</summary>
+/// <summary>Normalised to ISO 639-2/T. Own tables because the Android release build runs with invariant
+/// globalization.</summary>
 public static class Languages
 {
     static readonly Dictionary<string, string> TwoToThree = new()
@@ -28,8 +28,7 @@ public static class Languages
     static readonly Dictionary<string, string> ThreeToTwo =
         TwoToThree.GroupBy(kv => kv.Value).ToDictionary(g => g.Key, g => g.First().Key);
 
-    /// <summary>"de", "DEU", "de-AT" and "ger" all become "deu". Unknown codes, including a source's own
-    /// regional variants, pass through lower-cased.</summary>
+    /// <summary>Unknown codes, including a source's own regional variants, pass through lower-cased.</summary>
     public static string? Normalize(string? code)
     {
         var c = code?.Trim().ToLowerInvariant();
@@ -40,10 +39,9 @@ public static class Languages
         return BibliographicToTerminology.GetValueOrDefault(c, c);
     }
 
-    /// <summary>The two-letter code where there is one (Google Cast text tracks take BCP 47 tags).</summary>
     public static string ToBcp47(string code) => ThreeToTwo.GetValueOrDefault(code, code);
 
-    /// <summary>Human-readable name for a code. The app sets this to the platform's localised language names.</summary>
+    /// <summary>The app sets this to the platform's localised language names.</summary>
     public static Func<string, string> DisplayName { get; set; } = code => code;
 
     /// <summary>The Windows code page older subtitle files in this language usually use when they aren't UTF-8.</summary>

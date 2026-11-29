@@ -1,16 +1,13 @@
 namespace Soapcast;
 
-/// <summary>One elementary stream of the source, as libVLC reports it. <see cref="Codec"/> is the lower-case,
-/// trimmed fourcc ("h264", "hevc", "mp4a", "a52", "eac3", "dts", "opus").</summary>
+/// <summary><see cref="Codec"/> is libVLC's fourcc, lower-case and trimmed ("h264", "mp4a", "a52").</summary>
 public sealed record SourceTrack(string Kind, string Codec, int Channels = 0);
 
 public enum PlanKind
 {
-    /// <summary>The TV plays the original file through the relay; seeking is native.</summary>
     Direct,
-    /// <summary>libVLC rewraps the video untouched (and converts the audio when needed).</summary>
     Remux,
-    /// <summary>libVLC re-encodes the video too (H.264 720p): heavy for a phone, last resort.</summary>
+    /// <summary>Heavy for a phone: last resort.</summary>
     TranscodeVideo,
 }
 
@@ -22,7 +19,7 @@ public sealed record MediaPlan(PlanKind Kind, bool TranscodeAudio, string Mux, s
     public bool UsesVlc => Kind != PlanKind.Direct;
     public string LiveContentType => Mux == "ts" ? "video/mp2t" : "video/x-matroska";
 
-    /// <param name="mustRemux">The source isn't one plain HTTP file (a playlist, RTSP...), so it can't be passed on as is.</param>
+    /// <param name="mustRemux">The source isn't one plain HTTP file (a playlist, RTSP...).</param>
     public static MediaPlan For(TargetKind target, string? fileName, IReadOnlyList<SourceTrack> tracks, bool audioPassthrough, bool mustRemux = false)
     {
         var plan = target switch
@@ -60,8 +57,7 @@ public sealed record MediaPlan(PlanKind Kind, bool TranscodeAudio, string Mux, s
     }
 
     /// <summary>DLNA renderers usually play MKV/MP4/TS with H.264/HEVC and AAC/AC-3 as they are; DTS and TrueHD are the
-    /// usual failures (many recent TVs dropped DTS). Anything that fails gets the fallback chain, rewrapped as MPEG-TS,
-    /// the container every DLNA TV knows.</summary>
+    /// usual failures (many recent TVs dropped DTS). Fallbacks use MPEG-TS, the container every DLNA TV knows.</summary>
     public static MediaPlan ForDlna(string? fileName, IReadOnlyList<SourceTrack> tracks)
     {
         var ext = Ext(fileName);
@@ -91,8 +87,7 @@ public sealed record MediaPlan(PlanKind Kind, bool TranscodeAudio, string Mux, s
         return new MediaPlan(PlanKind.Remux, !audioOk, "mkv", !audioOk ? $"audio {audio!.Codec} needs AAC" : $"{ext} container needs rewrapping");
     }
 
-    /// <summary>The next, more compatible plan when a TV rejects this one, or null when nothing is left to try:
-    /// original file → rewrap with AAC audio → H.264 720p transcode.</summary>
+    /// <summary>Null when nothing is left to try.</summary>
     public MediaPlan? Next() => Kind switch
     {
         PlanKind.Direct => new MediaPlan(PlanKind.Remux, true, Mux, "the TV rejected the original file: rewrapping with AAC audio"),
@@ -101,7 +96,7 @@ public sealed record MediaPlan(PlanKind Kind, bool TranscodeAudio, string Mux, s
         _ => null,
     };
 
-    /// <summary>libVLC stream-out chain. The HTTP output is bound to loopback; the relay is what the TV talks to.</summary>
+    /// <summary>The HTTP output is bound to loopback; the relay is what the TV talks to.</summary>
     public string SoutChain(int vlcPort, string path = "/live")
     {
         var parts = new List<string>();

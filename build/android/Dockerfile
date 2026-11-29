@@ -1,5 +1,4 @@
-# Android build toolchain for Soapcast: .NET SDK + android workload + JDK + Android SDK. Nothing Android-related is
-# needed on the host. libVLC comes prebuilt from NuGet (VideoLAN.LibVLC.Android), so no NDK.
+# Nothing Android-related is needed on the host. libVLC comes prebuilt from NuGet (VideoLAN.LibVLC.Android), so no NDK.
 #   docker build -t soapcast-android-build build/android
 #   build/android/build.sh [Debug|Release]
 FROM mcr.microsoft.com/dotnet/sdk:11.0.100-resolute
@@ -18,8 +17,7 @@ RUN apt-get update \
 
 RUN dotnet workload install android
 
-# Let the workload fetch the Android SDK parts it needs (platform, build-tools, platform-tools),
-# then warm the NuGet cache with one throwaway build.
+# Throwaway project: fetches the Android SDK parts the workload needs and warms the NuGet cache.
 RUN dotnet new android -o /tmp/warm \
  && dotnet build /tmp/warm -t:InstallAndroidDependencies -f net11.0-android \
       -p:AndroidSdkDirectory=$ANDROID_HOME -p:JavaSdkDirectory=$JAVA_HOME -p:AcceptAndroidSDKLicenses=True \

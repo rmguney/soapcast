@@ -3,9 +3,8 @@ using System.Text.Json.Nodes;
 
 namespace Soapcast.Remote;
 
-/// <summary>The WebSocket remote API of Tizen-based smart TVs (ws on 8001, wss on 8002,
-/// <c>/api/v2/channels/samsung.remote.control</c>). The first connection shows an "allow" prompt on the TV; the
-/// token it then hands out is kept so later connections go straight through.</summary>
+/// <summary>The first connection shows an "allow" prompt on the TV; the token it then hands out is kept so later
+/// connections go straight through.</summary>
 public sealed class TizenRemote(string name, string address, ISecretStore store, string clientName = "Soapcast", int wsPort = 8001, int wssPort = 8002) : IRemote
 {
     static readonly HashSet<string> StartupNoise = ["ed.edenTV.update", "ms.voiceApp.hide", "ms.remote.touchEnable", "ms.remote.touchDisable"];
@@ -32,7 +31,7 @@ public sealed class TizenRemote(string name, string address, ISecretStore store,
                 ws = await WsChannel.ConnectAsync(new Uri(url), ct);
                 await AwaitConnectEvent(ws, ct);
                 loop = new CancellationTokenSource();
-                _ = Task.Run(() => ReadLoop(ws, loop.Token));
+                Task.Run(() => ReadLoop(ws, loop.Token)).Forget(name);
                 return;
             }
             catch (UnauthorizedAccessException) { throw; }
@@ -45,7 +44,7 @@ public sealed class TizenRemote(string name, string address, ISecretStore store,
         throw new InvalidOperationException($"{name} didn't accept a remote connection: {last?.Message}", last);
     }
 
-    /// <summary>Waits (up to the TV prompt's lifetime) for <c>ms.channel.connect</c>, keeping the token it carries.</summary>
+    // Waits up to the TV prompt's lifetime.
     async Task AwaitConnectEvent(WsChannel c, CancellationToken ct)
     {
         using var t = CancellationTokenSource.CreateLinkedTokenSource(ct);

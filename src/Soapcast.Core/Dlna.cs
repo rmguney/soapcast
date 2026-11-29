@@ -5,8 +5,7 @@ using System.Xml.Linq;
 
 namespace Soapcast;
 
-/// <summary>A UPnP/DLNA media renderer (most smart TVs, many Android TVs and some speakers).</summary>
-/// <param name="Manufacturer">From the device description; used to suggest a remote-control protocol.</param>
+/// <param name="Manufacturer">Used to suggest a remote-control protocol.</param>
 public sealed record DlnaDevice(string Name, string Address, Uri AvTransportControl, string Udn, string Manufacturer = "");
 
 public static class DlnaDiscovery
@@ -59,9 +58,8 @@ public static class DlnaDiscovery
     }
 }
 
-/// <summary>Drives a DLNA renderer's AVTransport service over SOAP. Subtitles go two ways, since renderers differ: the
-/// CaptionInfo extension (DIDL-Lite <c>sec:</c> elements plus the relay's CaptionInfo.sec header) and a generic text/srt
-/// resource. Renderers that support neither play without the subtitle.</summary>
+/// <summary>Subtitles go two ways since renderers differ: the CaptionInfo extension (<c>sec:</c> elements plus the
+/// relay's CaptionInfo.sec header) and a text/srt resource. Renderers that support neither play without them.</summary>
 public sealed class DlnaTarget(DlnaDevice device, HttpClient http) : ITarget
 {
     const string Svc = "urn:schemas-upnp-org:service:AVTransport:1";

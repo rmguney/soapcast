@@ -1,5 +1,4 @@
-# Public repo: only generic code. Nothing about a specific phone, PC, network or person
-# (serials, MACs, SSIDs, IPs, hostnames, paths, accounts, keys, tokens) goes in.
+# Public repo: generic code only; nothing tied to a specific device, network or person goes in.
 
 # secrets and accounts
 secrets.env
@@ -13,30 +12,26 @@ sources.json
 *.pem
 *.key
 
-# logs and captures
 *.log
 logcat*
 bugreport*
 screenshots/
 
-# tests and experiments stay local
+# experiments and device captures stay local
 lab/
-test/
-tests/
-*.Tests/
-*.Test/
-*Tests.csproj
 scratch/
 bench/
+*.h264
+tests/**/LiveTests.cs
+tests/*/bin/
+tests/*/obj/
 
-# build output
 out/
 *.apk
 *.aab
 src/*/bin/
 src/*/obj/
 
-# editors / OS
 .vscode/
 .idea/
 .vs/

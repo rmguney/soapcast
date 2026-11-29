@@ -6,9 +6,8 @@ namespace Soapcast;
 /// <c>{"subtitles":[{"id","url","lang"}]}</c>.</summary>
 public sealed record SubtitleSource(string Name, string Url);
 
-/// <summary>Where titles and subtitles are looked up. Nothing is built in: the user adds sources in the app or copies
-/// a <c>sources.json</c> to the phone (see <c>config/sources.example.json</c>). Without sources the app still casts,
-/// just without the title lookup and online subtitles.</summary>
+/// <summary>Nothing is built in: the user adds sources in the app or copies a <c>sources.json</c> to the phone (see
+/// <c>config/sources.example.json</c>).</summary>
 public sealed record SourceConfig(string? CatalogSearch, List<SubtitleSource> Subtitles)
 {
     public static readonly SourceConfig Empty = new(null, []);

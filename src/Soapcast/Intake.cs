@@ -8,9 +8,7 @@ namespace Soapcast.App;
 
 internal sealed record Handoff(MediaSource Source, TimeSpan StartAt, List<SubtitleOption> Subtitles, IAsyncDisposable? Owned);
 
-/// <summary>Turns "open with" / "share" intents into a <see cref="MediaSource"/>. Understands the extras common
-/// Android video players accept: <c>title</c>, <c>position</c>/<c>startfrom</c> (ms), <c>headers</c> (name, value
-/// pairs), <c>subs</c> + <c>subs.name</c>, and <c>subtitles_location</c>.</summary>
+// The intent extras are the ones common Android video players accept.
 internal static partial class Intake
 {
     [GeneratedRegex(@"(https?|rtsps?|rtmps?|mms)://[^\s""'<>]+", RegexOptions.IgnoreCase)]
@@ -31,18 +29,13 @@ internal static partial class Intake
         return FromUri(ctx, uri, intent);
     }
 
-    public static Handoff FromLink(Context ctx, string text)
-    {
-        var m = LinkRx().Match(text.Trim());
-        if (!m.Success) throw new InvalidOperationException("that isn't a link");
-        return FromUri(ctx, AUri.Parse(m.Value)!, null);
-    }
+    public static string? FindLink(string? text) => LinkRx().Match(text ?? "") is { Success: true } m ? m.Value : null;
 
-    static Handoff FromUri(Context ctx, AUri uri, Intent? intent)
+    static Handoff FromUri(Context ctx, AUri uri, Intent intent)
     {
-        var title = intent?.GetStringExtra("title");
-        var mime = intent?.Type;
-        var headers = Headers(intent?.GetStringArrayExtra("headers"));
+        var title = intent.GetStringExtra("title");
+        var mime = intent.Type;
+        var headers = Headers(intent.GetStringArrayExtra("headers"));
         var start = TimeSpan.FromMilliseconds(Math.Max(Millis(intent, "position"), Millis(intent, "startfrom")));
         var subs = ProvidedSubtitles(intent);
 
@@ -54,8 +47,8 @@ internal static partial class Intake
         return new Handoff(new MediaSource(new Uri(uri.ToString()!), title, headers, mime), start, subs, null);
     }
 
-    /// <summary>Opens the file once and keeps the descriptor for the session: a shared document's read grant can end
-    /// when the sending app's screen closes.</summary>
+    // Opens the file once and keeps the descriptor for the session: a shared document's read grant can end when the
+    // sending app's screen closes.
     static (LocalFileServer Server, string Name, string Type) OpenLocal(Context ctx, AUri uri, string? mime)
     {
         string name;
@@ -94,7 +87,7 @@ internal static partial class Intake
         return uri.LastPathSegment;
     }
 
-    static long Millis(Intent? i, string key) => i?.Extras?.Get(key) is Java.Lang.Number n ? n.LongValue() : 0;
+    static long Millis(Intent i, string key) => i.Extras?.Get(key) is Java.Lang.Number n ? n.LongValue() : 0;
 
     static Dictionary<string, string>? Headers(string[]? pairs)
     {
@@ -104,10 +97,9 @@ internal static partial class Intake
         return d;
     }
 
-    static List<SubtitleOption> ProvidedSubtitles(Intent? i)
+    static List<SubtitleOption> ProvidedSubtitles(Intent i)
     {
         var list = new List<SubtitleOption>();
-        if (i is null) return list;
         var uris = i.GetParcelableArrayExtra("subs")?.OfType<AUri>().ToArray() ?? [];
         var names = i.GetStringArrayExtra("subs.name") ?? [];
         for (int k = 0; k < uris.Length; k++)
@@ -123,7 +115,6 @@ internal static partial class Intake
         return list;
     }
 
-    /// <summary>"Movie.en.srt" or "en" → "eng"; anything else is "und".</summary>
     static string GuessLang(string? name)
     {
         if (string.IsNullOrEmpty(name)) return "und";

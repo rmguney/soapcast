@@ -18,8 +18,8 @@ internal static class AppState
         DefaultRequestHeaders = { { "User-Agent", "soapcast" } },
     };
 
-    /// <summary>Many home networks hand out IPv6 addresses without a working IPv6 route; a plain connect can then
-    /// stall on the AAAA address. Try IPv4 addresses first, each with its own short timeout, then IPv6.</summary>
+    // Many home networks hand out IPv6 addresses without a working IPv6 route; a plain connect can then stall on the
+    // AAAA address.
     static async ValueTask<Stream> ConnectIpv4First(SocketsHttpConnectionContext ctx, CancellationToken ct)
     {
         var host = ctx.DnsEndPoint.Host;
@@ -45,6 +45,8 @@ internal static class AppState
     }
 
     static LibVLC? vlc;
+    // First use must be on the main thread: from a pool thread the loader can't find the APK's libc++_shared.so and
+    // libVLC fails to start.
     public static LibVLC Vlc
     {
         get
@@ -58,13 +60,13 @@ internal static class AppState
 
     public static VlcEngine? Engine;
     public static CastSession? Session;
+    public static Playback Play = new();
     public static readonly RootShell Root = new();
-    /// <summary>Where local playback (this phone / Miracast) ended, for the result the sending app reads back.</summary>
+    // For the result the sending app reads back after local playback.
     public static TimeSpan LocalPosition;
     public static TimeSpan? LocalDuration;
 }
 
-/// <summary>libVLC behind the session: source probing and the stream-out (remux/transcode) for the TV.</summary>
 internal sealed class VlcEngine : IVlcEngine
 {
     MediaPlayer? sout;
@@ -114,13 +116,12 @@ internal sealed class VlcEngine : IVlcEngine
         var p = sout;
         sout = null;
         if (p is null) return;
-        // Stop can block while libVLC tears down the HTTP output: off the UI thread, but wait for it (max 5 s).
+        // Stop can block while libVLC tears down the HTTP output.
         var stop = Task.Run(() => { p.Stop(); p.Dispose(); });
         await Task.WhenAny(stop, Task.Delay(5000));
     }
 }
 
-/// <summary>Root through <c>su -c</c>. Returns false without root, or when the script fails.</summary>
 internal sealed class RootShell : IRootShell
 {
     bool? available;
@@ -137,25 +138,33 @@ internal sealed class RootShell : IRootShell
 
     public async Task<(int Code, string Output)> Exec(string script)
     {
+        // The timeout covers the reads too: a su that never answers must not hang the caller.
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        Process? p = null;
         try
         {
             var psi = new ProcessStartInfo("su", ["-c", script]) { RedirectStandardOutput = true, RedirectStandardError = true };
-            using var p = Process.Start(psi)!;
-            var output = await p.StandardOutput.ReadToEndAsync() + await p.StandardError.ReadToEndAsync();
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            p = Process.Start(psi)!;
+            var stdout = p.StandardOutput.ReadToEndAsync(cts.Token);
+            var stderr = p.StandardError.ReadToEndAsync(cts.Token);
             await p.WaitForExitAsync(cts.Token);
-            return (p.ExitCode, output);
+            return (p.ExitCode, await stdout + await stderr);
+        }
+        catch (OperationCanceledException)
+        {
+            try { p?.Kill(); } catch (InvalidOperationException) { }
+            return (-1, "su didn't answer in 20 s");
         }
         catch (Exception e)
         {
             return (-1, e.Message);
         }
+        finally { p?.Dispose(); }
     }
 }
 
 internal static class Net
 {
-    /// <summary>The phone's IPv4 address on Wi-Fi (the address TVs reach the relay on).</summary>
     public static IPAddress? WifiAddress()
     {
         var nics = NetworkInterface.GetAllNetworkInterfaces()
